@@ -82,7 +82,24 @@ def event_signature(kind,job,snapshot):
         snapshot.get('clean_recovery_state') if kind=='FIRST_SRT_READY_START_PRODUCTION' else None]
     if kind=='MODEL_QUOTA_RECOVERED_RESUME_EXISTING_AGENTS':key.append(snapshot['quota_pause_epoch'])
     if kind=='WINDOWS_RECEIPT_REQUIRES_VERIFICATION':key.append(snapshot.get('pending_delivery_episodes',[]))
+    if kind and kind.startswith('FOLLOWING_EPISODE_READY_FOR_SERIAL_PRODUCTION:'):
+        # Receipt-gated cleanup can free canonical-input space while the next
+        # master remains ready. Reawaken this same conversation once, rather
+        # than deduplicating the old capacity-blocked event forever.
+        key.append(snapshot.get('active_delivery_state')=='CLEANED')
     return hashlib.sha256(json.dumps(key,sort_keys=True).encode()).hexdigest()
+
+
+def active_delivery_state(root,episode):
+    root=Path(root);post=root/'post';digest=read(post/'reports'/(episode+'.json')).get('sha256')
+    receipt=read(post/'receipts'/(episode+'.json'))
+    if not digest or receipt.get('episode')!=episode or receipt.get('sha256')!=digest:return 'WAIT_RECEIPT'
+    linux=read(root/'.kwjd/cleanup'/(episode+'.linux.json'))
+    windows=read(post/'receipts'/(episode+'.windows-cleanup.json'))
+    if all(row.get('episode')==episode and row.get('state')=='CLEANED'
+           and row.get('final_sha256')==digest for row in [linux,windows]):
+        return 'CLEANED'
+    return 'RECEIVED_WAIT_CLEANUP'
 
 
 def event(snapshot,previous):
@@ -205,6 +222,7 @@ def inspect(root,area,config,thread,threshold,wake):
         if not ((root/'.kwjd/cleanup'/(path.stem+'.linux.json')).is_file()
                 and (root/'post/receipts'/(path.stem+'.windows-cleanup.json')).is_file())]
     snapshot['pending_delivery_actions']=[]
+    snapshot['active_delivery_state']=active_delivery_state(root,episode)
     for pending in snapshot['pending_delivery_episodes']:
         status=read(root/'post/reports'/(pending+'.delivery-cleanup-status.json'))
         hold=read(root/'post/handoffs'/(pending+'.cleanup-hold.json'))
