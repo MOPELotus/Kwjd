@@ -121,3 +121,6 @@ its receipt records the reviewed cut evidence. Model/device/encode settings and
 heuristic thresholds stay unchanged. `stage_native_segment_repair.py` must prove
 unchanged compressed packets outside the patch, complete PCM identity and final
 decode; actual candidate cut/join review still precedes any publication.
+A noncanonical repair candidate may also live directly in the declared project
+`post/cache/scratch` when the final filesystem lacks space. Each additional copy
+must preserve its own filesystem's5GiB reserve; this does not publish a final.

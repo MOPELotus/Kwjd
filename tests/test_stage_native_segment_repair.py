@@ -1,8 +1,21 @@
-import sys,unittest
+import sys,unittest,tempfile
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from stage_native_segment_repair import replacement_bounds,unchanged_packets
+from stage_native_segment_repair import replacement_bounds,unchanged_packets,candidate_destination_allowed,require_copy_space
 class RepairProofTests(unittest.TestCase):
+ def test_owned_candidate_locations_and_copy_reserve(self):
+  with tempfile.TemporaryDirectory() as directory:
+   p=Path(directory)/'post';(p/'final').mkdir(parents=True);(p/'cache/scratch').mkdir(parents=True)
+   self.assertTrue(candidate_destination_allowed(p/'final/E.candidate.mkv',p))
+   self.assertTrue(candidate_destination_allowed(p/'cache/scratch/E.candidate.mkv',p))
+   self.assertFalse(candidate_destination_allowed(p/'cache/E.candidate.mkv',p))
+   self.assertFalse(candidate_destination_allowed(p/'final/E.final.mkv',p))
+   link=p/'final/linked.candidate.mkv';link.symlink_to(p/'cache/scratch/E.candidate.mkv');self.assertFalse(candidate_destination_allowed(link,p))
+  with patch('stage_native_segment_repair.shutil.disk_usage') as usage:
+   usage.return_value.free=5*2**30+100
+   require_copy_space('.',100)
+   with self.assertRaises(ValueError):require_copy_space('.',101)
  def test_bad_bounds_refused(self):
   for first,count,total in [(755,250,206031),(750,125,206031),(750,250,2400)]:
    with self.assertRaises(ValueError):replacement_bounds(first,count,total)
