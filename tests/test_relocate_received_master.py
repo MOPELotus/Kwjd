@@ -1,7 +1,7 @@
-import sys,json,tempfile,unittest
+import sys,json,tempfile,unittest,fcntl
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from relocate_received_master import allowed_root,require_inactive
+from relocate_received_master import allowed_root,require_inactive,relocation_lease
 class RelocationGuards(unittest.TestCase):
  def test_only_declared_root_or_episode_specific_alternate(self):
   with tempfile.TemporaryDirectory() as directory:
@@ -12,6 +12,15 @@ class RelocationGuards(unittest.TestCase):
    self.assertTrue(allowed_root(root,cache.parent/'S03E08-receive','S03E08'))
    self.assertFalse(allowed_root(root,cache.parent/'S03E09-receive','S03E08'))
    self.assertFalse(allowed_root(root,base/'foreign','S03E08'))
+ def test_submission_cannot_race_master_relocation(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=Path(directory);(root/'.kwjd').mkdir();(root/'post').mkdir()
+   with (root/'post/.fixed-submit.lock').open('a') as submit:
+    fcntl.flock(submit,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    with self.assertRaises(BlockingIOError),relocation_lease(root):pass
+   with relocation_lease(root):
+    with self.assertRaises(BlockingIOError),relocation_lease(root):pass
+   with relocation_lease(root):pass
  def test_active_or_finished_job_master_never_relocates(self):
   require_inactive(None);require_inactive({'state':'SUPERSEDED_WAIT_NATIVE25_MASTER'})
   for state in ['QUEUED','ENHANCING','WAIT_GPU','READY','FAILED']:

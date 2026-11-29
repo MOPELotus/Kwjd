@@ -4,6 +4,7 @@ Copies and freshly verifies bytes, every native packet and sampled AV before
 publishing the new location. Optional source release never touches Windows.
 """
 import argparse,fcntl,json,os,re,shutil,subprocess,time
+from contextlib import contextmanager
 from pathlib import Path
 from enhance_stage import atomic_json,sha256
 from frame_clock import verify
@@ -21,12 +22,19 @@ def require_inactive(job):
     if job is not None and job.get('state')!='SUPERSEDED_WAIT_NATIVE25_MASTER':
         raise ValueError('Only a queued master with no current production job may relocate')
 
+@contextmanager
+def relocation_lease(root):
+    root=Path(root)
+    with (root/'.kwjd/master-relocation.lock').open('a') as lease, (root/'post/.fixed-submit.lock').open('a') as submit:
+        fcntl.flock(lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        fcntl.flock(submit,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        yield
+
 def relocate(root,episode,destination,release_source=False):
     root,destination=Path(root).resolve(),Path(destination).absolute();post=root/'post'
     if not re.fullmatch(r'S03E(?:0[2-9]|1[0-4])',episode) or not allowed_root(root,destination,episode):
         raise ValueError('Destination is outside declared project storage roots')
-    with (root/'.kwjd/master-relocation.lock').open('a') as lease:
-        fcntl.flock(lease,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    with relocation_lease(root):
         registry_path=root/'.kwjd/queued-master-storage.json';registry=json.loads(registry_path.read_text());entry=registry['episodes'][episode]
         job=post/'jobs'/(episode+'.json');require_inactive(json.loads(job.read_text()) if job.exists() else None)
         source=Path(entry['staged_canonical_master']);old_receipt=Path(entry['staged_real_handoff']);origin=json.loads(old_receipt.read_text())
