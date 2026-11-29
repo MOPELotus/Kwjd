@@ -124,3 +124,10 @@ decode; actual candidate cut/join review still precedes any publication.
 A noncanonical repair candidate may also live directly in the declared project
 `post/cache/scratch` when the final filesystem lacks space. Each additional copy
 must preserve its own filesystem's5GiB reserve; this does not publish a final.
+
+Received queued masters can be relocated with `relocate_received_master.py` only
+between the production root and the episode's root beside declared cache storage.
+The tool refuses any current production job, preserves the original receipt,
+checks free space throughout copying, and freshly verifies SHA, all native25 PTS
+and sampled AV before changing the registry. `--release-source` releases only
+the verified redundant cloud copy; sealed subtitles and Windows cache are untouched.

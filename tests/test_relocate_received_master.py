@@ -1,0 +1,19 @@
+import sys,json,tempfile,unittest
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
+from relocate_received_master import allowed_root,require_inactive
+class RelocationGuards(unittest.TestCase):
+ def test_only_declared_root_or_episode_specific_alternate(self):
+  with tempfile.TemporaryDirectory() as directory:
+   base=Path(directory);root=base/'project';(root/'.kwjd').mkdir(parents=True)
+   cache=base/'media/cache';cache.mkdir(parents=True)
+   (root/'.kwjd/storage.json').write_text(json.dumps({'areas':{'cache':str(cache)}}))
+   self.assertTrue(allowed_root(root,root,'S03E08'))
+   self.assertTrue(allowed_root(root,cache.parent/'S03E08-receive','S03E08'))
+   self.assertFalse(allowed_root(root,cache.parent/'S03E09-receive','S03E08'))
+   self.assertFalse(allowed_root(root,base/'foreign','S03E08'))
+ def test_active_or_finished_job_master_never_relocates(self):
+  require_inactive(None);require_inactive({'state':'SUPERSEDED_WAIT_NATIVE25_MASTER'})
+  for state in ['QUEUED','ENHANCING','WAIT_GPU','READY','FAILED']:
+   with self.subTest(state=state),self.assertRaises(ValueError):require_inactive({'state':state})
+if __name__=='__main__':unittest.main()
