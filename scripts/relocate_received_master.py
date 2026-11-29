@@ -22,6 +22,12 @@ def require_inactive(job):
     if job is not None and job.get('state')!='SUPERSEDED_WAIT_NATIVE25_MASTER':
         raise ValueError('Only a queued master with no current production job may relocate')
 
+def relocated_paths(destination,episode):
+    destination=Path(destination)
+    return dict(remote_root_for_existing_uploader=str(destination),
+                staged_canonical_master=str(destination/'post/incoming'/(episode+'.clean-master.mov')),
+                staged_real_handoff=str(destination/'post/handoffs'/(episode+'.master-received.json')))
+
 @contextmanager
 def relocation_lease(root):
     root=Path(root)
@@ -101,7 +107,7 @@ def relocate(root,episode,destination,release_source=False):
             source.unlink();proof.update(source_released=True,source_release_at=time.time());atomic_json(proof_path,proof)
         registry=json.loads(registry_path.read_text());current=registry['episodes'][episode]
         if current['expected_master_sha256']!=digest:raise ValueError('Queue identity changed; retain new copy and inspect')
-        changes=dict(staged_canonical_master=str(target),staged_real_handoff=str(receipt),master_location_root=str(destination),production_canonical_master_present=destination.resolve()==root,master_handoff_verified=True,master_handoff_verification=str(proof_path),master_handoff_verification_sha256=sha256(proof_path),current_master_present=True,storage_relocation_verified=True,updated_at=time.time())
+        changes=dict(relocated_paths(destination,episode),relocated_from_root=str(source.parent.parent.parent),master_location_root=str(destination),production_canonical_master_present=destination.resolve()==root,master_handoff_verified=True,master_handoff_verification=str(proof_path),master_handoff_verification_sha256=sha256(proof_path),current_master_present=True,storage_relocation_verified=True,updated_at=time.time())
         current.update(changes);atomic_json(registry_path,registry)
         managed=post/('managed-'+episode)/'progress.json';d=json.loads(managed.read_text());d.update(changes);atomic_json(managed,d)
         if destination.resolve()!=root:
