@@ -2,8 +2,21 @@ import sys,unittest,tempfile
 from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from stage_native_segment_repair import replacement_bounds,unchanged_packets,candidate_destination_allowed,require_copy_space
+from stage_native_segment_repair import replacement_bounds,unchanged_packets,candidate_destination_allowed,require_copy_space,retire_verified_parts
 class RepairProofTests(unittest.TestCase):
+ def test_staging_parts_need_exact_downstream_payload_and_owned_regular_files(self):
+  with tempfile.TemporaryDirectory() as directory:
+   area=Path(directory);part=area/'suffix.mkv';video=area/'video.mkv'
+   part.write_bytes(b'old suffix');video.write_bytes(b'complete video')
+   with patch('stage_native_segment_repair.packets',return_value=[{'data_hash':'wrong'}]):
+    with self.assertRaises(ValueError):retire_verified_parts(area,[part],video,['expected'],'parts')
+   self.assertTrue(part.exists())
+   with patch('stage_native_segment_repair.packets',return_value=[{'data_hash':'expected'}]):
+    self.assertEqual(retire_verified_parts(area,[part],video,['expected'],'parts')['state'],'COMPLETE')
+    self.assertFalse(part.exists());self.assertTrue(video.exists())
+    part.symlink_to(video)
+    with self.assertRaises(ValueError):retire_verified_parts(area,[part],video,['expected'],'linked')
+    with self.assertRaises(ValueError):retire_verified_parts(area,[video],video,['expected'],'self')
  def test_owned_candidate_locations_and_copy_reserve(self):
   with tempfile.TemporaryDirectory() as directory:
    p=Path(directory)/'post';(p/'final').mkdir(parents=True);(p/'cache/scratch').mkdir(parents=True)

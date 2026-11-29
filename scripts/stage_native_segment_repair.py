@@ -62,6 +62,39 @@ def unchanged_packets(original, replacement, candidate, first, count):
                 unchanged_outside_replacement=True, replacement_payload_exact=True)
 
 
+def retire_verified_parts(area, parts, downstream, expected_payload, label):
+    """Release only owned copies after the entire downstream packet proof passes."""
+    area, downstream = Path(area), Path(downstream)
+    if downstream.is_symlink() or not downstream.is_file():
+        raise ValueError('Regular downstream video required')
+    if [row['data_hash'] for row in packets(downstream)] != expected_payload:
+        raise ValueError('Downstream payload differs; retain all staging parts')
+    rows = []
+    for part in parts:
+        part = Path(part)
+        if (part.parent.resolve() != area.resolve()
+                or part.name not in {'prefix.mkv', 'suffix.mkv', 'video.mkv'}
+                or part.is_symlink() or not part.is_file()
+                or part.stat().st_nlink != 1 or part.resolve() == downstream.resolve()):
+            raise ValueError('Unowned staging part refused')
+        stat = part.stat()
+        rows.append(dict(path=str(part), sha256=sha256(part), bytes=stat.st_size,
+                         inode=stat.st_ino, mtime_ns=stat.st_mtime_ns))
+    ledger = dict(state='VERIFIED_BEFORE_RELEASE', downstream=str(downstream),
+                  downstream_sha256=sha256(downstream), files=rows, at=time.time())
+    record = area / (label + '-retirement.json')
+    atomic_json(record, ledger)
+    for row in rows:
+        part = Path(row['path']); stat = part.stat()
+        if (part.is_symlink() or (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+                != (row['inode'], row['bytes'], row['mtime_ns'])):
+            raise ValueError('Staging part changed before release')
+        part.unlink()
+    ledger.update(state='COMPLETE', completed_at=time.time())
+    atomic_json(record, ledger)
+    return ledger
+
+
 def stage(root, episode, patch, receipt, first, count, area, candidate, resume=False, source_final=None, source_report=None, intermediate=False):
     root, patch, area, candidate = map(Path, (root, patch, area, candidate))
     post = root / 'post'
@@ -94,7 +127,7 @@ def stage(root, episode, patch, receipt, first, count, area, candidate, resume=F
     if ((area.exists() and not resume) or (candidate.exists() and not resume)
             or not candidate_destination_allowed(candidate, post)):
         raise ValueError('Use fresh staging and a noncanonical final candidate')
-    if (shutil.disk_usage(area.parent).free < 3 * original.stat().st_size + 5 * 2**30
+    if (shutil.disk_usage(area.parent).free < 2 * original.stat().st_size + 5 * 2**30
             or shutil.disk_usage(candidate.parent).free < original.stat().st_size + 6 * 2**30):
         raise ValueError('Insufficient staging/candidate capacity plus reserve')
     old_rows = packets(original)
@@ -150,6 +183,13 @@ def stage(root, episode, patch, receipt, first, count, area, candidate, resume=F
     elif not resume:
         raise FileExistsError(video)
     commands.append(cmd)
+    expected_payload = ([x['data_hash'] for x in old_rows[:start]]
+                        + [x['data_hash'] for x in packets(patch)]
+                        + [x['data_hash'] for x in old_rows[start + frames:]])
+    # The suffix/prefix have been fully copied into video. Prove every packet
+    # before retiring them, keeping at most two full-size staging copies alive.
+    retire_verified_parts(area, [p for p in (prefix, suffix) if p.exists()],
+                          video, expected_payload, 'extracted-parts')
     normalization = None
     try:
         clock = verify_packet_clock(video, total)
@@ -157,6 +197,7 @@ def stage(root, episode, patch, receipt, first, count, area, candidate, resume=F
         normalized = area / 'normalized.mkv'
         require_copy_space(area, original.stat().st_size)
         normalization = normalize_copy_timestamps(video, normalized, total)
+        retire_verified_parts(area, [video], normalized, expected_payload, 'unnormalized-video')
         video, clock = normalized, normalization['clock']
     cmd = ['ffmpeg', '-nostdin', '-v', 'error', '-n', '-i', str(video), '-i', str(original),
            '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-map_metadata', '-1', str(candidate)]
