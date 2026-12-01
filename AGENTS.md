@@ -59,6 +59,8 @@ Read this before touching files. Ask the human to identify your role, or infer *
 
 ## Jigong subtitle review cost policy
 
+济公传云端离线周转：上一回真实云端QC已发布后即可继续下一回；Windows回执仅约束最终成片删除，不是串行启动门禁。`release_reviewed_cloud_master_before_windows_receipt`启用质检后独立阶段释放：原纯工具巡检调用`reviewed_stage_release.py`，持原锁、新鲜核验唯一成片及实际QC/原片/登记母版，先将原始混音无损stream-copy到报告区并完整解码PCM比对，再释放该已完成母版。保留唯一未回传成片、混音恢复文件、原片/工程/封存字幕/小型证据；不造Windows回执、不释放尚未实际QC的母版、不加Worker、不改模型。下一回仍按真实挂载与阶段峰值保留5GiB预算。
+
 2026-11-26 user explicitly replaces exhaustive repeated subtitle audits with `focused-v1` in config/projects/jigong-s03.json. Review every cue against actual source pixels, check timing once, and recheck concrete anomalies, changed content and known uncertainties. Clear ordinary cues need one readable source frame; no mandatory three-frame rereading or frame-perfect pair sweep for every boundary. Do not run routine whole-episode gap/short-caption all-frame audits, every-second full-picture audits, independent all-boundary second passes, or unchanged-text second passes. User accepts occasional minor omissions for lower quota cost. Report omitted audits honestly under the new validator contract; preserve existing strict seals/evidence. Follow docs/SUBTITLE_REVIEW.md. Continue only the existing native subtitle agent, no legacy exec supervisor.
 
 ## SRT review completion handshake

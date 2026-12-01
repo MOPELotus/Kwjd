@@ -11,6 +11,13 @@ from jigong_progress_tick import event,quota,tick,additional_master_observations
 
 
 class ProgressTickTests(unittest.TestCase):
+    def test_reviewed_stage_release_rewakes_without_windows_receipt(self):
+        kind='FOLLOWING_EPISODE_READY_FOR_SERIAL_PRODUCTION:S03E11'
+        first=dict(active_delivery_state='WAIT_RECEIPT',active_reviewed_stage_release_state='WAIT_ORIGINAL_WORKER_LEASE')
+        done={**first,'active_reviewed_stage_release_state':'RELEASED_AFTER_ACTUAL_QC'}
+        self.assertNotEqual(event_signature(kind,{},first),event_signature(kind,{},done))
+        self.assertEqual(event_signature(kind,{},done),event_signature(kind,{'updated_at':999},done))
+
     def snapshot(self,**values):
         data=dict(job={},review_ready=False,cloud_final_exists=False,
             windows_online=False,windows_rule_acknowledged=False,receipt_exists=False,

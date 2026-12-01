@@ -12,6 +12,8 @@
 
 ## 收据门禁
 
+云端实际QC发布与Windows回传解耦：`release_reviewed_cloud_master_before_windows_receipt`由原纯工具巡检驱动`reviewed_stage_release.py`。只有本回READY、实际QC/发布清单一致、唯一final新鲜SHA与已登记母版/原片/封存字幕全部核验，且没有显式媒体依赖hold时，才先将final里的原始混音无损复制为报告区`EP-reviewed-stage-release-v1/original-mix.flac`，完整解码验证native24bit PCM哈希，再隔离核SHA释放已完成母版。恢复音轨另存本盘，唯一未回传final继续等真实Windows回执；阶段释放日志不是Windows收据，不删除原片或必要混音。前置`release_cloud_master_after_verified_lossless_audio_handoff=false`保持，确保实际QC及可能的局部修复前仍保留母版。下一回只受上一回真实云端QC及实际空间预算限制；每盘5GiB与整链峰值不变。
+
 局部原生切镜修复的暂存按阶段释放：完整接续视频的每个压缩包与原成片/补丁预期序列完全相同后，记录逐文件SHA及身份清单，再释放本次提取的prefix/suffix；时间戳规范化后同样先核完整包序列再释放旧video副本。保留原成片、母版、补丁及证据，不把暂存释放当质量批准；每次复制仍检查实际文件系统5GiB底线，峰值按两份完整暂存视频预算。
 
 返工成片使用独立下载暂存与新版SHA：`accept_reworked_final.py --root <数据根> --state <回传状态JSON> --report <远端READY报告> --publish`。脚本实际验证SHA、媒体、首中尾解码及完整原混音PCM哈希，然后比较旧版本哈希、归档旧收据并原子替换同名本地成片；不继承旧质量批准、不自动设quality_checked。普通fetch-final仍可能指向旧版，不能混用。

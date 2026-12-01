@@ -178,6 +178,7 @@
     "delete_local_master_after_verified_upload": true,
     "resolve_cache_cleanup": "CacheClip_contents_only_after_verified_upload_and_unchanged_snapshot",
     "release_cloud_master_after_verified_lossless_audio_handoff": false,
+    "release_reviewed_cloud_master_before_windows_receipt": true,
     "retain_server_final_until_windows_receipt": true
   },
   "coordination": {
