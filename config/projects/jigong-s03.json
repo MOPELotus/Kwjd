@@ -100,6 +100,14 @@
         "duration_threshold_seconds": null,
         "interpretation": "Short-duration person, hand or torso absence is accepted across Jigong episodes; this includes the disclosed E09 2.12s and12.08s cases. User specified no exact numeric threshold; do not invent one. Report clearly prolonged loss or materially worse new problems. Preserve evidence and actual final QC."
       },
+      "known_studio_calligraphy_stroke_remainder": {
+        "accepted_by_user_standing_rule": true,
+        "decision_date": "2026-12-01",
+        "human_quote": "这种后面好几回都有 正常的 持续工作就行了",
+        "scope": "The disclosed deep red/brown curved calligraphy stroke above/right of the presenter in S03E10 and the same recurring remainder in following chapters",
+        "do_not_block_or_request_case_by_case_approval": true,
+        "other_face_body_overlap_or_materially_different_intrusion_still_checked": true
+      },
       "whole_film_quality_review_still_required": true,
       "accepted_specific_cases": [
         {
