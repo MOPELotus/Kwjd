@@ -9,11 +9,33 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import time
 
-from enhance_stage import atomic_json
+from enhance_stage import atomic_json, sha256
 from episode_lifecycle import artifact_path
+
+
+def inventory(directory, public):
+    """Only completed, tiny release journals may accompany the empty media area."""
+    result = {}
+    for path in directory.rglob('*'):
+        if path.is_symlink():
+            raise ValueError('Inner final-area links refused')
+        if path.is_dir():
+            continue
+        relative = path.relative_to(directory)
+        if (not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size > 4096
+                or not re.fullmatch(r'\.enhancement-staging/S03E\d{2}/[0-9a-f]{16}-[0-9a-f]{16}/\.enhancement\.concat\.mkv\.release-[\w-]+/receipt\.json', relative.as_posix())):
+            raise ValueError('Final area contains files other than completed release journals')
+        data = json.loads(path.read_text())
+        original = public / relative.parent.parent / 'enhancement.concat.mkv'
+        if (data.get('status') != 'released' or data.get('original_path') != str(original)
+                or not re.fullmatch('[0-9a-f]{64}', data.get('sha256', '')) or original.exists()):
+            raise ValueError('Release journal is incomplete or has inconsistent identity')
+        result[str(relative)] = dict(bytes=path.stat().st_size, sha256=sha256(path))
+    return result
 
 
 def relocate(root, destination):
@@ -47,9 +69,7 @@ def relocate(root, destination):
                 or destination.exists() or destination.is_symlink()
                 or not destination.name.startswith('native25-final-')):
             raise ValueError('Use a fresh final directory beside the declared cache')
-        for path in old.rglob('*'):
-            if path.is_symlink() or not path.is_dir():
-                raise ValueError('Final area contains files or links; retain all media')
+        before = inventory(old, public)
         for path in (post / 'jobs').glob('S03E??.json'):
             if json.loads(path.read_text()).get('state') not in (
                     'READY', 'SUPERSEDED_WAIT_NATIVE25_MASTER'):
@@ -58,10 +78,13 @@ def relocate(root, destination):
             raise ValueError('Destination cannot preserve5GiB reserve')
         journal = dict(state='PREPARED', at=time.time(), source=str(old),
                        destination=str(destination), original_directory_preserved=True,
-                       media_files_moved=0, original_declarations={str(p): d for p, _, d in configs})
+                       media_files_moved=0, preserved_release_journals=before,
+                       original_declarations={str(p): d for p, _, d in configs})
         report.parent.mkdir(parents=True, exist_ok=True)
         atomic_json(report, journal)
         shutil.copytree(old, destination)
+        if inventory(old, public) != before or inventory(destination, public) != before:
+            raise ValueError('Release journal inventory changed; preserve both copies')
         temporary = public.with_name('final.relocation-link')
         if temporary.exists() or temporary.is_symlink():
             raise ValueError('Previous relocation link retained; inspect before retry')

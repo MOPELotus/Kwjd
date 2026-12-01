@@ -43,6 +43,23 @@ class EmptyFinalRelocationTests(unittest.TestCase):
                 self.assertEqual((root / 'post/final').resolve(), root / 'old-final')
                 self.assertFalse(destination.exists())
 
+    def test_only_completed_release_journals_are_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root, destination = self.setup_root(directory)
+            relative = Path('.enhancement-staging/S03E09') / ('a'*16+'-'+'b'*16) / '.enhancement.concat.mkv.release-test/receipt.json'
+            journal = root / 'old-final' / relative
+            journal.parent.mkdir(parents=True)
+            data = dict(status='isolation_intent', sha256='c'*64,
+                        original_path=str(root/'post/final'/relative.parent.parent/'enhancement.concat.mkv'))
+            journal.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                relocate(root, destination)
+            data['status']='released';journal.write_text(json.dumps(data))
+            original_bytes=journal.read_bytes()
+            relocate(root, destination)
+            self.assertEqual((destination/relative).read_bytes(),original_bytes)
+            self.assertEqual(journal.read_bytes(),original_bytes)
+
     def test_low_space_and_conflicting_declarations_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             root, destination = self.setup_root(directory)
