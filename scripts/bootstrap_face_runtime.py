@@ -38,8 +38,11 @@ def main():
     args=parser.parse_args()
     post=args.post.resolve();post.mkdir(parents=True,exist_ok=True)
     env=post/'face-venv'; python=env/'bin/python'
-    budget=15 if not env.exists() else 2
-    if shutil.disk_usage(post).free<(5+budget)*1024**3:
+    weights=post/'tools/face-candidates/weights'
+    # A complete pinned installation only needs verification, not a fresh
+    # download budget. Missing assets and real reinstalls keep their budgets.
+    budget=15 if not env.exists() else (2 if any(not (weights/name).exists() for name in ASSETS) else 0)
+    if shutil.disk_usage(post).free<(5+budget)*1024**3+1024**2:
         raise RuntimeError('Need 5GiB reserve plus fixed-runtime recovery budget')
     if not env.exists():subprocess.run(['python3','-m','venv',str(env)],check=True)
     expected=locked_packages()
