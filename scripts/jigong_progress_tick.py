@@ -82,13 +82,35 @@ def event_signature(kind,job,snapshot):
         snapshot.get('clean_recovery_state') if kind=='FIRST_SRT_READY_START_PRODUCTION' else None]
     if kind=='MODEL_QUOTA_RECOVERED_RESUME_EXISTING_AGENTS':key.append(snapshot['quota_pause_epoch'])
     if kind=='WINDOWS_RECEIPT_REQUIRES_VERIFICATION':key.append(snapshot.get('pending_delivery_episodes',[]))
+    if kind and kind.startswith('FOLLOWING_EPISODE_READY_FOR_SERIAL_PRODUCTION:'):
+        # Receipt-gated cleanup can free canonical-input space while the next
+        # master remains ready. Reawaken this same conversation once, rather
+        # than deduplicating the old capacity-blocked event forever.
+        key.append(snapshot.get('active_delivery_state')=='CLEANED')
+        key.append(snapshot.get('active_reviewed_stage_release_state'))
     return hashlib.sha256(json.dumps(key,sort_keys=True).encode()).hexdigest()
+
+
+def active_delivery_state(root,episode):
+    root=Path(root);post=root/'post';digest=read(post/'reports'/(episode+'.json')).get('sha256')
+    receipt=read(post/'receipts'/(episode+'.json'))
+    if not digest or receipt.get('episode')!=episode or receipt.get('sha256')!=digest:return 'WAIT_RECEIPT'
+    linux=read(root/'.kwjd/cleanup'/(episode+'.linux.json'))
+    windows=read(post/'receipts'/(episode+'.windows-cleanup.json'))
+    if all(row.get('episode')==episode and row.get('state')=='CLEANED'
+           and row.get('final_sha256')==digest for row in [linux,windows]):
+        return 'CLEANED'
+    return 'RECEIVED_WAIT_CLEANUP'
 
 
 def event(snapshot,previous):
     if (snapshot.get('quota_recovery_pending') and snapshot.get('quota_remaining_percent') is not None
             and snapshot['quota_remaining_percent']>=2):
         return 'MODEL_QUOTA_RECOVERED_RESUME_EXISTING_AGENTS'
+    failed_release=next((item for item in snapshot.get('reviewed_stage_releases',[])
+                         if item.get('state')=='NEEDS_ATTENTION'),None)
+    if failed_release:
+        return 'REVIEWED_STAGE_RELEASE_REQUIRES_ATTENTION:'+failed_release['episode']
     job=snapshot['job'];state=job.get('state');previous_job=previous.get('job',{})
     if state=='SUPERSEDED_WAIT_NATIVE25_MASTER' and snapshot.get('replacement_master_ready'):
         return 'NATIVE25_REPLACEMENT_MASTER_REQUIRES_REBINDING:'+snapshot.get('active_episode','S03E02')
@@ -205,6 +227,7 @@ def inspect(root,area,config,thread,threshold,wake):
         if not ((root/'.kwjd/cleanup'/(path.stem+'.linux.json')).is_file()
                 and (root/'post/receipts'/(path.stem+'.windows-cleanup.json')).is_file())]
     snapshot['pending_delivery_actions']=[]
+    snapshot['active_delivery_state']=active_delivery_state(root,episode)
     for pending in snapshot['pending_delivery_episodes']:
         status=read(root/'post/reports'/(pending+'.delivery-cleanup-status.json'))
         hold=read(root/'post/handoffs'/(pending+'.cleanup-hold.json'))
@@ -217,6 +240,10 @@ def inspect(root,area,config,thread,threshold,wake):
         if not (status.get('state')=='WAIT_SOLE_WORKER_IDLE_QUEUE_LOCK'
                 and 0<=now-status.get('at',0)<=120):
             snapshot['pending_delivery_actions'].append(pending)
+    from reviewed_stage_release import release_ready_candidates
+    snapshot['reviewed_stage_releases']=release_ready_candidates(root)
+    snapshot['active_reviewed_stage_release_state']=next(
+        (item['state'] for item in snapshot['reviewed_stage_releases'] if item['episode']==episode),None)
     try:snapshot['quota_remaining_percent']=quota()
     except Exception as error:snapshot.update(quota_remaining_percent=None,quota_error=str(error))
     remaining=snapshot['quota_remaining_percent']

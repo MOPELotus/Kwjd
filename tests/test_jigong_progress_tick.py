@@ -7,15 +7,44 @@ from unittest.mock import patch
 from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from jigong_progress_tick import event,quota,tick,additional_master_observations,quota_resume_state,event_signature,recover_enospc
+from jigong_progress_tick import event,quota,tick,additional_master_observations,quota_resume_state,event_signature,recover_enospc,active_delivery_state
 
 
 class ProgressTickTests(unittest.TestCase):
+    def test_reviewed_stage_release_rewakes_without_windows_receipt(self):
+        kind='FOLLOWING_EPISODE_READY_FOR_SERIAL_PRODUCTION:S03E11'
+        first=dict(active_delivery_state='WAIT_RECEIPT',active_reviewed_stage_release_state='WAIT_ORIGINAL_WORKER_LEASE')
+        done={**first,'active_reviewed_stage_release_state':'RELEASED_AFTER_ACTUAL_QC'}
+        self.assertNotEqual(event_signature(kind,{},first),event_signature(kind,{},done))
+        self.assertEqual(event_signature(kind,{},done),event_signature(kind,{'updated_at':999},done))
+
     def snapshot(self,**values):
         data=dict(job={},review_ready=False,cloud_final_exists=False,
             windows_online=False,windows_rule_acknowledged=False,receipt_exists=False,
             both_cleaned=False,media_log_age_seconds=10)
         data.update(values);return data
+
+    def test_next_episode_wake_changes_only_after_matching_active_cleanup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);ep='S03E07';digest='a'*64
+            def put(name,data):
+                path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(data))
+            put('post/reports/'+ep+'.json',{'sha256':digest})
+            self.assertEqual(active_delivery_state(root,ep),'WAIT_RECEIPT')
+            kind='FOLLOWING_EPISODE_READY_FOR_SERIAL_PRODUCTION:S03E08'
+            before=event_signature(kind,{},dict(active_delivery_state=active_delivery_state(root,ep)))
+            put('post/receipts/'+ep+'.json',{'episode':ep,'sha256':digest})
+            self.assertEqual(active_delivery_state(root,ep),'RECEIVED_WAIT_CLEANUP')
+            self.assertEqual(before,event_signature(kind,{},dict(active_delivery_state=active_delivery_state(root,ep))))
+            cleanup={'episode':ep,'state':'CLEANED','final_sha256':digest}
+            put('.kwjd/cleanup/'+ep+'.linux.json',cleanup)
+            put('post/receipts/'+ep+'.windows-cleanup.json',dict(cleanup,final_sha256='b'*64))
+            self.assertEqual(active_delivery_state(root,ep),'RECEIVED_WAIT_CLEANUP')
+            put('post/receipts/'+ep+'.windows-cleanup.json',cleanup)
+            self.assertEqual(active_delivery_state(root,ep),'CLEANED')
+            after=event_signature(kind,{},dict(active_delivery_state=active_delivery_state(root,ep)))
+            self.assertNotEqual(before,after)
+            self.assertEqual(after,event_signature(kind,{},dict(active_delivery_state=active_delivery_state(root,ep))))
 
     def test_waiting_for_review_does_not_wake_model(self):
         self.assertIsNone(event(self.snapshot(),{}))

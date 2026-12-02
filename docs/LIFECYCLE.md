@@ -12,6 +12,10 @@
 
 ## 收据门禁
 
+云端实际QC发布与Windows回传解耦：`release_reviewed_cloud_master_before_windows_receipt`由原纯工具巡检驱动`reviewed_stage_release.py`。只有本回READY、实际QC/发布清单一致、唯一final新鲜SHA与已登记母版/原片/封存字幕全部核验，且没有显式媒体依赖hold时，才先将final里的原始混音无损复制为报告区`EP-reviewed-stage-release-v1/original-mix.flac`，完整解码验证native24bit PCM哈希，再隔离核SHA释放已完成母版。恢复音轨另存本盘，唯一未回传final继续等真实Windows回执；阶段释放日志不是Windows收据，不删除原片或必要混音。前置`release_cloud_master_after_verified_lossless_audio_handoff=false`保持，确保实际QC及可能的局部修复前仍保留母版。下一回只受上一回真实云端QC及实际空间预算限制；每盘5GiB与整链峰值不变。
+
+局部原生切镜修复的暂存按阶段释放：完整接续视频的每个压缩包与原成片/补丁预期序列完全相同后，记录逐文件SHA及身份清单，再释放本次提取的prefix/suffix；时间戳规范化后同样先核完整包序列再释放旧video副本。保留原成片、母版、补丁及证据，不把暂存释放当质量批准；每次复制仍检查实际文件系统5GiB底线，峰值按两份完整暂存视频预算。
+
 返工成片使用独立下载暂存与新版SHA：`accept_reworked_final.py --root <数据根> --state <回传状态JSON> --report <远端READY报告> --publish`。脚本实际验证SHA、媒体、首中尾解码及完整原混音PCM哈希，然后比较旧版本哈希、归档旧收据并原子替换同名本地成片；不继承旧质量批准、不自动设quality_checked。普通fetch-final仍可能指向旧版，不能混用。
 
 2026-10-29用户明确要求取回新版后清理第一回双端非成品产物，保留双端新版成片，再上传第二回并在远端SHA匹配后删本地第二回母片。新版回传技术证据与显式退役授权允许释放旧返工来源及已登记的可重建中间媒体，不等于删除新版服务器成片或宣布全片主观质量通过。Windows使用`release_local_episode_media.py --root <数据根> --episode S01E49 --execute`，只处理本集work/预览的生成媒体及本集背景切片，逐文件SHA核对，保留PNG/JSON/日志证据、原始节目、工程、字幕和共用字体。第三回CacheClip正在使用，上传第二回必须识别其已提前清理的哈希收据，绝不再次快照或清理当前缓存。
@@ -21,6 +25,8 @@
 接收后做实际画面边缘、字幕排版、嘴型同步和声音检查；检查通过记录quality_checked。用户已接受的硬字幕残片/拍桌触顶不算失败，不擅自改混音。收据绑定ep、本地最终绝对路径、SHA、技术检查、质量检查。服务器必须拿到匹配收据才能删除其最终副本。
 
 ## 清理范围
+
+串行回目之间，若成片区已无媒体文件且没有活跃S03作业，可用`relocate_empty_final_area.py --root DATA --destination DEST`将空的已声明final链接切到已声明cache旁的新目录。工具持原提交/Worker锁，拒绝遗留媒体或内部链接、声明冲突及不足5GiB的目标盘；仅允许身份匹配、状态released且不超过4KiB的既有临时文件释放收据，逐份SHA核验并保留原逻辑路径；保留原目录和事务报告，同步已有存储声明并复核路径门禁。此操作不清理未交付成片、不改变模型/编码流程；迁入下一回母版后仍须按新物理位置重新核算整链峰值。
 
 2026-10-29用户扩大持续清理授权：完整原视频在D盘第一季母盘时，已导出回目的去片头尾裁剪副本和背景切片都可重建、可释放；本次Windows明确包括E49–E52，不包括正在制作的E53。先验证完整原视频存在、时长/首中尾解码和SHA，保留原片/裁剪副本SHA、原manifest与背景split映射、回目命名和可重建参数，再只删精确副本。使用`release_working_copies.py --root <数据根> --original-root <完整原片目录> --episodes S01E49 S01E50 S01E51 S01E52 --include-background-slices --execute`。完整原片、长背景源、工程、母片/最终片、封存字幕和小型证据仍保留；用户接受旧达芬奇时间线重导前需重切和重新链接。服务器同样可阶段清理已无下游依赖的cut/OCR输入复制、过期测试/构建缓存等，但仍在使用或下一步时钟核验/优化需要的输入必须先留到依赖完成。不得将只有Windows存在的母盘说成云端备份，或因清理而让Windows离线时云端任务无法继续。
 
@@ -84,3 +90,5 @@ CacheClip快照对小型`Info.txt`记录内容SHA；仅在内容、大小及路�
 不另留多个Worker循环。`jigong_quality.py --episode S03E03`等读取本回真实母版收据，首回固定SHA继续保留；
 任何回目的成片清理仍须本回真实lotuspc质量收据。半小时巡检读取原托管progress的`active_episode`，
 跟踪本回作业/日志/封存与下一回输入，同时保留旧回目未完成的交付收据检查。
+
+已核验但尚未提交生产的单回母版，可通过`relocate_inactive_incoming.py`将初始实体incoming目录迁到已声明cache旁的独立incoming区域。入口持原提交/Worker锁，拒绝活动任务、未知文件、内部链接或收据/SHA不符；目标完整复制并新鲜校验后才切换公开目录与各本机存储声明，保留原目录和事务日志，最后仅隔离释放已验证的旧母版副本。逐块复制保留目标盘5GiB，公开母版路径/真实收据/字幕/Windows缓存不变；不降低整回阶段峰值预算。已完整固定的环境只做版本/权重核验时不额外计入下载预算，缺资产或真实重装仍保留恢复预算。

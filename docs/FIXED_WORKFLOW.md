@@ -112,3 +112,22 @@ mask exceptions still apply. Private ownership: `.kwjd/production-executor.json`
 While external ownership is active the hourly tool timer records status without
 queuing App model wakeups. The external controller handles production/QC/publish,
 matching-receipt cleanup and subsequent chapters; no native review agent restart.
+
+For a masked native25 camera cut missed by the bounded visual detector, a repair
+may supply `render_native_segment_repair.py` with an actually reviewed cut record
+bound to the episode, exact master SHA, native frame indices and reviewer session.
+Only the declared 250-frame segment is rendered with the existing fixed recipe;
+its receipt records the reviewed cut evidence. Model/device/encode settings and
+heuristic thresholds stay unchanged. `stage_native_segment_repair.py` must prove
+unchanged compressed packets outside the patch, complete PCM identity and final
+decode; actual candidate cut/join review still precedes any publication.
+A noncanonical repair candidate may also live directly in the declared project
+`post/cache/scratch` when the final filesystem lacks space. Each additional copy
+must preserve its own filesystem's5GiB reserve; this does not publish a final.
+
+Received queued masters can be relocated with `relocate_received_master.py` only
+between the production root and the episode's root beside declared cache storage.
+The tool refuses any current production job, preserves the original receipt,
+checks free space throughout copying, and freshly verifies SHA, all native25 PTS
+and sampled AV before changing the registry. `--release-source` releases only
+the verified redundant cloud copy; sealed subtitles and Windows cache are untouched.
