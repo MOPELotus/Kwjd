@@ -61,7 +61,17 @@ def relocate(root,episode,destination,release_source=False):
         journal=area/(sha256(old_receipt)+'.json')
         if not journal.exists():journal.write_bytes(old_receipt.read_bytes())
         progress=area/'status.json';temporary=target.with_suffix('.mov.relocating')
-        if not target.exists():
+        same_filesystem_release=(release_source and source.stat().st_dev==target.parent.stat().st_dev
+                                 and source.stat().st_nlink==1)
+        if not target.exists() and same_filesystem_release:
+            if temporary.exists():raise FileExistsError('Owned incomplete relocation retained; inspect before retry')
+            # Both public roots are on one physical filesystem. Validate the
+            # original candidate completely before publishing a new hard link;
+            # retain the source name until receipt and target SHA are durable.
+            if shutil.disk_usage(target.parent).free<5*2**30+1024**2:
+                raise RuntimeError('Same-filesystem relocation must preserve5GiB reserve')
+            candidate=source
+        elif not target.exists():
             if temporary.exists():raise FileExistsError('Owned incomplete relocation retained; inspect before retry')
             incoming_budget(target.parent,size)
             with source.open('rb') as inp,temporary.open('xb') as out:
@@ -91,7 +101,9 @@ def relocate(root,episode,destination,release_source=False):
             subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-threads','2','-ss',str(when),'-i',str(candidate),'-t','3','-map','0:v:0','-map','0:a:0','-f','null','-'],check=True)
         after=source.stat()
         if signature!=(after.st_ino,after.st_size,after.st_mtime_ns):raise ValueError('Source changed during relocation')
-        if candidate!=target:os.link(candidate,target);candidate.unlink()
+        if candidate!=target:
+            os.link(candidate,target)
+            if candidate!=source:candidate.unlink()
         receipt=destination/'post/handoffs'/(episode+'.master-received.json');receipt.parent.mkdir(parents=True,exist_ok=True)
         if receipt.exists():
             saved=area/('prior-destination-receipt-'+sha256(receipt)+'.json')
@@ -100,7 +112,7 @@ def relocate(root,episode,destination,release_source=False):
                'transfer_verified':True,'remote_sampled_decode_verified':True,'relocated_from':str(source),
                'state':'MASTER_RELOCATED_SHA_CLOCK_AND_SAMPLED_AV_VERIFIED'}
         atomic_json(receipt,fresh)
-        proof=dict(schema_version=1,episode=episode,at=time.time(),master_sha256=digest,master_bytes=size,source=str(source),destination=str(target),original_receipt_archive=str(journal),destination_receipt=str(receipt),destination_receipt_sha256=sha256(receipt),fresh_packet_clock=clock,sampled_av_decode_seconds=seeks,sampled_av_decode_passed=True,whole_video_decode_claimed=False,production_admitted=False,source_released=False,windows_cache_touched=False)
+        proof=dict(schema_version=1,episode=episode,at=time.time(),master_sha256=digest,master_bytes=size,source=str(source),destination=str(target),original_receipt_archive=str(journal),destination_receipt=str(receipt),destination_receipt_sha256=sha256(receipt),fresh_packet_clock=clock,sampled_av_decode_seconds=seeks,sampled_av_decode_passed=True,whole_video_decode_claimed=False,production_admitted=False,source_released=False,windows_cache_touched=False,transfer_method=('verified_same_filesystem_link' if source.samefile(target) else 'verified_copy'))
         proof_path=area/('verified-'+digest+'.json');atomic_json(proof_path,proof)
         if release_source:
             if sha256(target)!=digest or source.is_symlink():raise ValueError('Destination changed; retain source')
