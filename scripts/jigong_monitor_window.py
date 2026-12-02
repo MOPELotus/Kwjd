@@ -254,15 +254,76 @@ class Monitor:
         self.win.destroy()
 
 
+class CompactMonitor(Monitor):
+    """Small live view sharing the hidden, asynchronous SSH reader."""
+    def __init__(self, root, config, interval):
+        self.root, self.config, self.interval = root, config, interval
+        self.messages = queue.Queue()
+        self.busy = False
+        self.last_success = None
+        self.closed = threading.Event()
+        self.win = tk.Tk()
+        self.win.title('济公传 · 实时进度')
+        self.win.geometry('390x260+40+80')
+        self.win.resizable(False, False)
+        self.win.configure(bg=BG)
+        self.win.option_add('*Font', ('Microsoft YaHei UI', 10))
+        self.win.protocol('WM_DELETE_WINDOW', self.close)
+        box = tk.Frame(self.win, bg=BG, padx=16, pady=12)
+        box.pack(fill='both', expand=True)
+        self.heading = self.label(box, '济公传 · 正在连接…', TEXT, BG)
+        self.heading.configure(font=('Microsoft YaHei UI', 13, 'bold'))
+        self.status = self.label(box, '等待云端快照', BLUE, BG)
+        self.bar = ttk.Progressbar(box, maximum=100)
+        self.bar.pack(fill='x', pady=7)
+        self.count = self.label(box, '—', TEXT, BG)
+        self.summary = self.label(box, '—', MUTED, BG)
+        self.updated = self.label(box, '每15秒刷新 · 自动跟随下一回', MUTED, BG)
+        row = tk.Frame(box, bg=BG)
+        row.pack(fill='x')
+        self.refresh_button = tk.Button(row, text='刷新', command=self.refresh, relief='flat')
+        self.refresh_button.pack(side='left')
+        self.top = tk.BooleanVar(value=True)
+        self.win.attributes('-topmost', True)
+        tk.Checkbutton(row, text='置顶', variable=self.top,
+                       command=lambda: self.win.attributes('-topmost', self.top.get()),
+                       bg=BG, fg=MUTED, selectcolor=BG).pack(side='right')
+        self.win.after(100, self.refresh)
+        self.win.after(100, self.drain)
+
+    def render(self, data):
+        ep = data['episode']
+        part = int(ep[4:]) - 1
+        state = data['job'].get('state', 'QUEUED')
+        frames = data['frames']
+        value = frames.get('percent')
+        self.heading.configure(text=f'济公传 · 第{part}回 / 共13回')
+        self.status.configure(text=STATES.get(state, state))
+        self.bar['value'] = value or 0
+        self.count.configure(text=f'当前回 {percent(value)}  ·  已完成分段 {frames.get("verified_segments", 0)}')
+        ready = sum(j.get('state') == 'READY' for j in data.get('jobs', {}).values())
+        received = sum(v == 'ACCEPTED_LOCAL_GENERATED_MEDIA_CLEANED'
+                       for v in data.get('local_receiver', {}).get('episodes', {}).values())
+        self.summary.configure(text=f'云端完成 {ready}/13 回  ·  本机验收 {received}/13 回')
+        self.last_success = datetime.now().strftime('%H:%M:%S')
+        self.updated.configure(text=f'{self.last_success} 更新 · 每{self.interval}秒自动刷新')
+
+    @property
+    def connection(self):
+        return self.status
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', required=True, type=Path)
     parser.add_argument('--config', required=True, type=Path)
     parser.add_argument('--interval', type=int, default=20)
+    parser.add_argument('--compact', action='store_true')
     args = parser.parse_args()
     if not 10 <= args.interval <= 300:
         parser.error('Refresh interval must be 10..300 seconds')
-    Monitor(args.root.resolve(), args.config, args.interval).win.mainloop()
+    cls = CompactMonitor if args.compact else Monitor
+    cls(args.root.resolve(), args.config, args.interval).win.mainloop()
 
 
 if __name__ == '__main__':

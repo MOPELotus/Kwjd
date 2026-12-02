@@ -106,8 +106,12 @@ def segment_stats(post, ep, job):
 def collect(root):
     root = Path(root)
     post = root / 'post'
-    ep = 'S03E02'
     progress = read(post / 'managed-S03E02/progress.json')
+    jobs = {f'S03E{i:02}': read(post / 'jobs' / f'S03E{i:02}.json') for i in range(2, 15)}
+    active = [ep for ep, job in jobs.items() if job.get('state') in ('ENHANCING', 'PROCESSING')]
+    ep = active[-1] if active else progress.get('active_episode', 'S03E02')
+    if ep not in jobs:
+        ep = 'S03E02'
     timer = read(post / 'managed-S03E02/timer-status.json')
     job = read(post / 'jobs' / (ep + '.json'))
     review = read(root / 'ocr/subtitle-review/progress.json')
@@ -142,7 +146,7 @@ def collect(root):
     if quota is None:
         quota = progress.get('quota_remaining_percent')
     return dict(checked_at=datetime.now(timezone.utc).isoformat(),
-                episode=ep, job=job, cloud_stage=progress.get('stage'),
+                episode=ep, job=job, jobs=jobs, cloud_stage=progress.get('stage'),
                 production_started=progress.get('production_started', False), frames=frames,
                 review=dict(episode=review.get('episode'), stage=review.get('stage'),
                             text=len(review.get('text_reviewed_original_cue_ids', [])),
