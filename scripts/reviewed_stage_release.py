@@ -24,6 +24,26 @@ def enabled():
     return json.loads(config.read_text())['lifecycle'].get('release_reviewed_cloud_master_before_windows_receipt') is True
 
 
+def recovery_directory(root, episode, fallback):
+    """An explicitly declared, cache-adjacent archive may retain the native mix."""
+    if not re.fullmatch(r'S03E(?:0[2-9]|1[0-4])',episode):
+        raise ValueError('Original mix episode outside managed task')
+    config=Path(root)/'.kwjd/storage.json'
+    if not config.exists():return Path(fallback)
+    storage=json.loads(config.read_text());areas=storage.get('areas',{})
+    if 'audio_recovery' not in areas:return Path(fallback)
+    base=Path(areas['audio_recovery']);cache=Path(areas.get('cache',''))
+    if (storage.get('schema_version')!=1 or not base.is_absolute() or not cache.is_absolute()
+            or base.is_symlink() or base.parent.resolve(strict=True)!=cache.resolve(strict=True).parent
+            or not base.name.startswith('native25-original-mixes-')
+            or (base.exists() and not base.is_dir())):
+        raise ValueError('Original mix archive must be explicitly declared beside owned cache')
+    target=base/episode
+    if target.is_symlink() or (target.exists() and not target.is_dir()):
+        raise ValueError('Original mix episode archive link/file refused')
+    return target
+
+
 def release(root, episode):
     root = Path(root).resolve(); post = root / 'post'
     if not enabled():
@@ -78,7 +98,9 @@ def release(root, episode):
                                        and prior.get('final_sha256') == report['sha256']):
             raise ValueError('Missing master without matching stage-release intent')
         area.mkdir(parents=True, exist_ok=True)
-        recovery = area / 'original-mix.flac'
+        backup = recovery_directory(root, episode, area)
+        backup.mkdir(parents=True, exist_ok=True)
+        recovery = backup / 'original-mix.flac'
         if recovery.is_symlink():
             raise ValueError('Audio recovery link refused')
         candidate = recovery
@@ -88,7 +110,7 @@ def release(root, episode):
                 raise ValueError('Interrupted recovery audio retained; inspect before retry')
             seconds = report['master_duration']
             rate = report['audio_source_sample_rate']
-            check_space(area, int(seconds * rate * 2 * 4) + 1024**2, 5)
+            check_space(backup, int(seconds * rate * 2 * 4) + 1024**2, 5)
             # Copy the original mixed FLAC stream: no gain, resampling or encode.
             subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-n',
                             '-i', str(final), '-map', '0:a:0', '-c:a', 'copy', str(pending)], check=True)

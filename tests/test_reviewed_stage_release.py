@@ -107,5 +107,30 @@ class ReviewedReleaseTests(unittest.TestCase):
             self.assertEqual(master.read_bytes(), b'new replacement')
 
 
+
+
+class RecoveryStorageTests(unittest.TestCase):
+    def test_explicit_archive_is_separate_from_report_ledger(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'.kwjd').mkdir();cache=root/'volume/cache';cache.mkdir(parents=True)
+            archive=cache.parent/'native25-original-mixes-v1'
+            (root/'.kwjd/storage.json').write_text(json.dumps(dict(schema_version=1,areas=dict(cache=str(cache),audio_recovery=str(archive)))))
+            self.assertEqual(m.recovery_directory(root,'S03E12',root/'post/reports'),archive/'S03E12')
+            self.assertFalse(archive.exists())
+
+    def test_legacy_default_is_preserved_without_declaration(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);fallback=root/'post/reports/legacy';self.assertEqual(m.recovery_directory(root,'S03E12',fallback),fallback)
+
+    def test_foreign_and_linked_archives_are_refused(self):
+        for kind in ['foreign','linked','episode_link']:
+            with self.subTest(kind=kind),tempfile.TemporaryDirectory() as d:
+                root=Path(d);(root/'.kwjd').mkdir();cache=root/'volume/cache';cache.mkdir(parents=True);archive=cache.parent/'native25-original-mixes-v1';elsewhere=root/'other';elsewhere.mkdir()
+                if kind=='foreign':archive=elsewhere/'native25-original-mixes-v1'
+                elif kind=='linked':archive.symlink_to(elsewhere,target_is_directory=True)
+                else:archive.mkdir();(archive/'S03E12').symlink_to(elsewhere,target_is_directory=True)
+                (root/'.kwjd/storage.json').write_text(json.dumps(dict(schema_version=1,areas=dict(cache=str(cache),audio_recovery=str(archive)))))
+                with self.assertRaises(ValueError):m.recovery_directory(root,'S03E12',root/'post/reports')
+
 if __name__ == '__main__':
     unittest.main()
