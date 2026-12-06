@@ -29,5 +29,22 @@
   "production_admitted": false,
   "outputs_are_unreviewed_drafts": true,
   "time_base": "trimmed_video_no_additional_intro_offset",
-  "scope": "subtitle drafts only; actual focused-v1 source-pixel review and one timing review required before sealing"
+  "scope": "subtitle drafts only; actual focused-v1 source-pixel review and one timing review required before sealing",
+  "subtitle_review": {
+    "policy": "focused-v1",
+    "required": [
+      "per_cue_source_pixel_review",
+      "one_pass_timing_review",
+      "targeted_anomaly_and_changed_content_recheck",
+      "resolve_known_text_uncertainties",
+      "sha_bound_seal"
+    ],
+    "disabled_routine_audits": [
+      "whole_episode_gap_allframes",
+      "whole_episode_short_allframes",
+      "whole_episode_fullframe_sampling",
+      "independent_all_boundary_second_pass",
+      "unchanged_text_second_pass"
+    ]
+  }
 }

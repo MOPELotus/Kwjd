@@ -34,14 +34,14 @@ def quota():
         raise ValueError("Real quota response has no percentage")
     return min(values)
 
-def review_contract_complete(report):
+def review_contract_complete(report,root=None):
     """Keep old approvals intact; new focused reports disclose waived audits."""
     policy=report.get('review_policy')
     if policy is None:
         return all(report.get(key) is True for key in ['gap_audit_complete',
             'boundary_audit_complete','short_line_audit_complete','two_line_audit_complete'])
-    config=Path(__file__).resolve().parents[1]/'config/projects/jigong-s03.json'
-    authorized=json.loads(config.read_text()).get('subtitle_review',{})
+    from scripts.subtitle_review_scope import review_policy
+    authorized=review_policy(root)
     if policy!='focused-v1' or authorized.get('policy')!=policy:return False
     omitted=report.get('omitted_audits')
     return (all(report.get(key) is True for key in ['text_review_complete',
@@ -51,6 +51,9 @@ def review_contract_complete(report):
         and set(omitted)==set(authorized['disabled_routine_audits']))
 
 def validate_episode(root,episode):
+    from scripts.subtitle_review_scope import require_episode
+    try:require_episode(root,episode)
+    except ValueError:return False
     review=root/"ocr/subtitle-review"
     source=root/"input"/(episode+".mp4")
     draft=root/"output/drafts"/(episode+".zh.srt")
@@ -65,7 +68,7 @@ def validate_episode(root,episode):
     if (report.get("complete") is not True or report.get("source_sha256")!=source_sha
             or report.get("draft_sha256")!=draft_sha or report.get("final_srt_sha256")!=final_sha
             or report.get("reviewed_original_cue_ids")!=list(range(1,count+1))
-            or not review_contract_complete(report)
+            or not review_contract_complete(report,root)
             or report.get("open_issues")!=[]
             or seal.get("reviewed") is not True or seal.get("sha256")!=final_sha):
         return False
