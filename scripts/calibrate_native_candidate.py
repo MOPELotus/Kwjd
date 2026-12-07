@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
+from storage_policy import minimum_free_gib
 from enhance_stage import atomic_json,sha256,check_space,WaitDisk,WaitGPU
 
 
@@ -63,7 +64,7 @@ def run(post,episode,area,evidence,start,count):
     cfg=engine.config(config);rate=cfg.get('input_frame_rate',25)
     info=engine.source_info(master,rate);full=engine.source_packet_count(master,rate)
     if start+count>full:raise ValueError('Calibration extends beyond master')
-    check_space(area,1024**3,25)
+    check_space(area,1024**3,minimum_free_gib())
     video=area/'sample.video.mkv';final=area/'sample.with-mix.mkv'
     if final.exists() or (area/'result.json').exists():raise FileExistsError('Existing trial retained; review or select a new trial')
     before=master.stat();prepared=dict(sha256=sha256(master),count=full,info=info,

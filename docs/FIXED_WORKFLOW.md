@@ -131,3 +131,10 @@ The tool refuses any current production job, preserves the original receipt,
 checks free space throughout copying, and freshly verifies SHA, all native25 PTS
 and sampled AV before changing the registry. `--release-source` releases only
 the verified redundant cloud copy; sealed subtitles and Windows cache are untouched.
+
+当前服务器驱动从历史580.178.04变为580.196.07时，旧TRT引擎不能直接沿用批准。
+固定恢复器先核对实际物理T10/sm75/驱动；旧provenance与当前驱动不一致即走原样
+归档配方重建，保留旧资产。新驱动schema2证据须额外绑定实际构建设备记录、
+新引擎SHA、同一构建配方与实际数值/计时benchmark；运行时仍必须与该引擎自身
+provenance的驱动完全一致。未列入的驱动继续拒绝。此过程不安装/切换驱动，不更换
+模型、强类型精度、GPU分工或编码；新母版实际整链/画面准入仍须完成。

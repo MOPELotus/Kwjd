@@ -16,9 +16,10 @@ import time
 
 from enhance_stage import atomic_json,sha256,check_space
 from cuda_trt import (validate_assets,audit_typed_model,SOURCE_SHA256,MODEL_SHA256,
-                      CONVERSION_SHA256,BUILD_SHA256,TRT_VERSION,DRIVER_VERSION)
+                      CONVERSION_SHA256,BUILD_SHA256,TRT_VERSION,DRIVER_VERSION,REBUILD_DRIVER_VERSIONS)
 from ffmpeg_timestamps import showinfo_frames
 from fixed_workflow import verify_fixed_environment,REQUIREMENTS
+from storage_policy import minimum_free_gib
 
 
 def versions():
@@ -66,19 +67,26 @@ def rebuild(post,master):
     actual_versions=versions();repo=Path(__file__).resolve().parents[1]
     lock=repo/'config/workflows/native-face-v1.json';workflow=json.loads(lock.read_text())
     if workflow['production_rife_backend']!='cuda_trt':raise ValueError('Fixed workflow changed')
+    devices=subprocess.check_output(['nvidia-smi','-i','1','--query-gpu=name,driver_version,compute_cap,temperature.gpu,memory.free',
+        '--format=csv,noheader,nounits'],text=True).strip().split(', ')
+    if devices[0]!='Tesla T10' or devices[1] not in REBUILD_DRIVER_VERSIONS or devices[2]!='7.5':
+        raise ValueError('Fixed physical T10/driver build admission failed: '+str(devices))
+    actual_driver=devices[1]
     profile=post/'backend/runtime.trt.json'
     if profile.exists():
         prior=json.loads(profile.read_text())
-        try:validate_assets(prior)
+        try:
+            _,_,prior_proof=validate_assets(prior)
+            if prior_proof['driver_version']!=actual_driver:raise ValueError('Rebuild on the actual current driver required')
         except (ValueError,FileNotFoundError,KeyError):pass
         else:return {'state':'FIXED_TRT_ASSETS_REUSED','config':str(profile),'activated':False}
     for job in (post/'jobs').glob('*.json'):
         if json.loads(job.read_text()).get('state') in ('ENHANCING','PROCESSING'):
             raise ValueError('An active production context cannot be replaced')
-    check_space(post,5*2**30,25)
+    check_space(post,5*2**30,minimum_free_gib())
     devices=subprocess.check_output(['nvidia-smi','-i','1','--query-gpu=name,driver_version,compute_cap,temperature.gpu,memory.free',
         '--format=csv,noheader,nounits'],text=True).strip().split(', ')
-    if devices[:3]!=['Tesla T10',DRIVER_VERSION,'7.5'] or int(devices[3])>=75 or int(devices[4])<8192:
+    if devices[:3]!=['Tesla T10',actual_driver,'7.5'] or int(devices[3])>=75 or int(devices[4])<8192:
         raise ValueError('Fixed physical T10/driver/headroom build admission failed: '+str(devices))
     received=json.loads((post/'handoffs'/(master.stem.split('.')[0]+'.master-received.json')).read_text())
     digest=sha256(master)
@@ -126,9 +134,19 @@ def rebuild(post,master):
          '--reference',str(models/source.name),'--output',str(benchmark),'--engine',str(engine)],
         reports/'build-benchmark.log',environment,guard_gpu=True)
     conversion=reports/'rife_neural_fp16_conversion.json'
+    after_device=subprocess.check_output(['nvidia-smi','-i','1','--query-gpu=name,driver_version,compute_cap',
+        '--format=csv,noheader,nounits'],text=True).strip().split(', ')
+    if after_device!=['Tesla T10',actual_driver,'7.5']:
+        raise ValueError('Actual build device/driver changed during rebuild')
+    driver_evidence=reports/'driver-build-evidence.json'
+    atomic_json(driver_evidence,dict(driver_version=actual_driver,gpu_name=devices[0],
+        physical_gpu_index=1,compute_capability=[7,5],engine_sha256=sha256(engine),
+        build_recipe_sha256=BUILD_SHA256,benchmark_report_sha256=sha256(benchmark),
+        actual_device_query=devices,actual_device_query_after=after_device,build_started_at=began))
     proof=dict(schema=2,engine_sha256=sha256(engine),typed_model_sha256=MODEL_SHA256,
         source_model_sha256=SOURCE_SHA256,conversion_recipe_sha256=CONVERSION_SHA256,
-        tensorrt_version=TRT_VERSION,torch_version=actual_versions['torch'],driver_version=DRIVER_VERSION,
+        tensorrt_version=TRT_VERSION,torch_version=actual_versions['torch'],driver_version=actual_driver,
+        driver_build_evidence_path=str(driver_evidence),driver_build_evidence_sha256=sha256(driver_evidence),
         compiled_gpu='Tesla T10',compute_capability=[7,5],physical_gpu_index=1,strongly_typed=True,
         input_shape=[1,7,1080,1920],output_shape=[1,3,1080,1920],
         source_model=str(models/source.name),conversion_recipe=str(bench/'prepare_rife_neural_fp16.py'),
@@ -138,7 +156,7 @@ def rebuild(post,master):
     for key,path in [('build_recipe',bench/'benchmark_rife_tensorrt.py'),('benchmark_report',benchmark),('conversion_report',conversion)]:
         proof[key]=str(path);proof[key+'_sha256']=sha256(path)
     provenance=reports/'provenance.json';atomic_json(provenance,proof)
-    assets=[source,models/source.name,typed,engine,provenance,conversion,benchmark,pair,lock,REQUIREMENTS,
+    assets=[source,models/source.name,typed,engine,provenance,conversion,benchmark,pair,driver_evidence,lock,REQUIREMENTS,
             bench/'prepare_rife_neural_fp16.py',bench/'benchmark_rife_tensorrt.py',*[Path(row['path']) for row in frames]]
     cfg=dict(rife_backend='cuda_trt',rife_trt_engine=str(engine),rife_trt_model=str(typed),
         rife_trt_provenance=str(provenance),rife_onnx=str(source),gpu=1,gpu_name='Tesla T10',

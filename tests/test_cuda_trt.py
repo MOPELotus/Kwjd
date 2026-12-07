@@ -124,5 +124,27 @@ class TensorRTAssetContractTests(unittest.TestCase):
         self.bench['trt_seconds']=[]
         with self.assertRaisesRegex(ValueError,'timing'):self.validate()
 
+    def test_new_driver_cannot_relabel_old_engine_or_omit_new_build_evidence(self):
+        self.rebuilt_proof();self.provenance['driver_version']='580.196.07'
+        with self.assertRaisesRegex(ValueError,'build-device evidence'):self.validate()
+
+    def test_new_driver_requires_matching_engine_and_numeric_benchmark_proof(self):
+        self.rebuilt_proof();self.provenance['driver_version']='580.196.07'
+        path=Path(self.tmp.name)/'driver.json';digest='d'*64
+        observed=dict(driver_version='580.196.07',gpu_name='Tesla T10',physical_gpu_index=1,
+            compute_capability=[7,5],engine_sha256='a'*64,build_recipe_sha256=BUILD_SHA256,
+            benchmark_report_sha256='benchhash')
+        path.write_text(json.dumps(observed));self.provenance.update(driver_build_evidence_path=str(path),driver_build_evidence_sha256=digest)
+        self.cfg['file_sha256'][str(path)]=self.hashes[str(path)]=digest
+        self.assertEqual(self.validate()[2]['driver_version'],'580.196.07')
+        observed['engine_sha256']='b'*64;path.write_text(json.dumps(observed))
+        with self.assertRaisesRegex(ValueError,'build evidence differs'):self.validate()
+
+    def test_runtime_cannot_use_engine_built_on_a_different_driver(self):
+        from cuda_trt import validate_runtime_device
+        with self.assertRaisesRegex(ValueError,'differs'):
+            validate_runtime_device('Tesla T10, 580.196.07',dict(driver_version=DRIVER_VERSION))
+        validate_runtime_device('Tesla T10, 580.196.07',dict(driver_version='580.196.07'))
+
 
 if __name__ == '__main__': unittest.main()

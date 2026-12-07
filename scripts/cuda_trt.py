@@ -17,6 +17,7 @@ CONVERSION_SHA256 = 'ed9c8e6ef07a2845230a2b4b3cd5ba29ac86a1240544653afacbd1cbdc3
 BUILD_SHA256 = 'bc596e572c50540b3ed04da3eb26f4a53eaefbdf99e29aa0eb33905311b5d237'
 TRT_VERSION = '10.13.3.9'
 DRIVER_VERSION = '580.178.04'
+REBUILD_DRIVER_VERSIONS = (DRIVER_VERSION, '580.196.07')
 
 
 def validate_assets(cfg):
@@ -34,12 +35,15 @@ def validate_assets(cfg):
     engine_sha=provenance.get('engine_sha256') if rebuilt else ENGINE_SHA256
     if not isinstance(engine_sha,str) or len(engine_sha)!=64 or any(c not in '0123456789abcdef' for c in engine_sha):
         raise ValueError('A real engine SHA256 is required')
+    driver=provenance.get('driver_version') if rebuilt else DRIVER_VERSION
+    if driver not in REBUILD_DRIVER_VERSIONS:
+        raise ValueError('TRT driver needs explicit fixed-recipe rebuild admission')
     engine = checked(cfg['rife_trt_engine'], engine_sha)
     model = checked(cfg['rife_trt_model'], MODEL_SHA256)
     expected = {'schema': 2 if rebuilt else 1, 'engine_sha256': engine_sha,
         'typed_model_sha256': MODEL_SHA256, 'source_model_sha256': SOURCE_SHA256,
         'conversion_recipe_sha256': CONVERSION_SHA256, 'tensorrt_version': TRT_VERSION,
-        'torch_version': '2.6.0+cu126', 'driver_version': DRIVER_VERSION,
+        'torch_version': '2.6.0+cu126', 'driver_version': driver,
         'compiled_gpu': 'Tesla T10', 'compute_capability': [7, 5],
         'physical_gpu_index': 1, 'strongly_typed': True,
         'input_shape': [1, 7, 1080, 1920], 'output_shape': [1, 3, 1080, 1920]}
@@ -75,6 +79,17 @@ def validate_assets(cfg):
             costs=bench.get(name,[])
             if len(costs)<8 or any(type(x) not in (int,float) or not math.isfinite(x) or x<=0 for x in costs):
                 raise ValueError('Rebuilt engine lacks actual bounded timing evidence')
+        if driver!=DRIVER_VERSION:
+            driver_path=provenance.get('driver_build_evidence_path')
+            evidence_sha=provenance.get('driver_build_evidence_sha256')
+            if not isinstance(evidence_sha,str) or len(evidence_sha)!=64 or any(c not in '0123456789abcdef' for c in evidence_sha):
+                raise ValueError('New-driver rebuild needs pinned actual build-device evidence')
+            observed=json.loads(Path(checked(driver_path,provenance.get('driver_build_evidence_sha256'))).read_text())
+            required=dict(driver_version=driver,gpu_name='Tesla T10',physical_gpu_index=1,
+                compute_capability=[7,5],engine_sha256=engine_sha,
+                build_recipe_sha256=BUILD_SHA256,benchmark_report_sha256=provenance['benchmark_report_sha256'])
+            if any(observed.get(k)!=v for k,v in required.items()):
+                raise ValueError('New-driver build evidence differs from actual engine/benchmark')
         pair=json.loads(Path(checked(provenance['footage_pair_manifest'],provenance['footage_pair_manifest_sha256'])).read_text())
         if len(pair.get('frames',[]))!=2 or len(pair.get('master_sha256',''))!=64:
             raise ValueError('Actual footage pair identity required')
@@ -112,6 +127,11 @@ def audit_typed_model(path):
             'policy': 'Pinned conversion preserves original non-neural operators; strongly typed build respects graph tensor dtypes'}
 
 
+def validate_runtime_device(actual,provenance):
+    if actual!='Tesla T10, '+provenance['driver_version']:
+        raise ValueError('TRT physical GPU/driver differs from its actual build: '+actual)
+
+
 class CudaRife:
     """Not thread safe; output workspace is overwritten by the next call."""
     def __init__(self, cfg):
@@ -130,8 +150,7 @@ class CudaRife:
             raise ValueError('TRT engine requires actual Tesla T10 sm75')
         actual = subprocess.check_output(['nvidia-smi', '-i', '1',
             '--query-gpu=name,driver_version', '--format=csv,noheader'], text=True).strip()
-        if actual != 'Tesla T10, ' + DRIVER_VERSION:
-            raise ValueError('TRT physical GPU/driver differs from reviewed build')
+        validate_runtime_device(actual,provenance)
         self.logger = trt.Logger(trt.Logger.WARNING)
         self.runtime = trt.Runtime(self.logger)
         self.engine = self.runtime.deserialize_cuda_engine(Path(engine_path).read_bytes())
