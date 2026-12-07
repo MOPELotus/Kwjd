@@ -33,8 +33,8 @@ def stamp(ms):
 
 
 def rebuild(root, episode):
-    if episode not in [f'S03E{i:02d}' for i in range(2, 15)]:
-        raise ValueError('Episode outside review scope')
+    from scripts.subtitle_review_scope import require_episode
+    require_episode(root,episode)
     review = root / 'ocr/subtitle-review'
     draft = root / 'output/drafts' / (episode + '.zh.srt')
     original = read_srt(draft)

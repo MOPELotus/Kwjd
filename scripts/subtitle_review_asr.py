@@ -23,8 +23,8 @@ def validate_interval(start,end):
 
 def transcribe(root,episode,start,end,output,cache):
     validate_interval(start,end)
-    if not re.fullmatch(r"S03E(?:0[2-9]|1[0-4])",episode):
-        raise ValueError("Expected S03E02..S03E14")
+    from scripts.subtitle_review_scope import require_episode
+    require_episode(root,episode)
     source=root/"input"/(episode+".mp4")
     transfer=json.loads(source.with_suffix(".mp4.transfer.json").read_text())
     source_sha=sha(source)
