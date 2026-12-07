@@ -251,6 +251,9 @@ def submit(root,master,ass,check_only):
     timing=ensure_timing(root,ep,digest,subtitle['srt_sha256'])
     serial_gate(root,ep)
     if check_only:return dict(state='INPUT_IDENTITIES_AND_CLOCK_VERIFIED',episode=ep,production_started=False,timing=timing)
+    # Fresh independent roots do not inherit the legacy workspace scaffolding.
+    for folder in ('logs','reports','cache','final','jobs'):
+        (root/'post'/folder).mkdir(parents=True,exist_ok=True)
     clean_report=root/'post/reports/fixed-clean-recovery.json'
     if clean_report.exists() and load(clean_report).get('state','').startswith('RUNNING_'):
         raise WaitInput('First clean-deployment self-test still running; wait before sharing its GPUs')
