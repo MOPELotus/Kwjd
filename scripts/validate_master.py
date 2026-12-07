@@ -15,6 +15,22 @@ from pathlib import Path
 from fractions import Fraction
 
 
+def packet_clock_check(video, packets, expected='25/1'):
+    """Check presentation order, including tail gaps hidden by nominal CFR tags."""
+    step = Fraction(1, 1) / Fraction(expected) / Fraction(video['time_base'])
+    pts = sorted(int(packet['pts']) for packet in packets)
+    if not pts or pts[0] != 0:
+        raise ValueError('Master packet clock must start at zero')
+    for index, (before, after) in enumerate(zip(pts, pts[1:])):
+        if after - before != step:
+            raise ValueError(f'Non-CFR packet PTS at {index + 1}: {before} -> {after}; expected step {step}')
+    if video.get('nb_frames') not in (None, 'N/A') and len(pts) != int(video['nb_frames']):
+        raise ValueError('Packet count differs from declared video frame count')
+    return {'packet_clock_verified': True, 'packets': len(pts),
+            'time_base': video['time_base'], 'step_ticks': str(step),
+            'first_pts': pts[0], 'last_pts': pts[-1]}
+
+
 def frame_rate_check(video,expected='25/1',proof_path=None,master_sha256=None):
     if expected not in ('25/1','30/1'):
         raise ValueError('Unsupported master frame rate')
@@ -97,6 +113,11 @@ def main():
     digest = hashlib.file_digest(path.open('rb'), 'sha256').hexdigest() if args.duration_approval or args.frame_clock_proof else None
     frame_audit=frame_rate_check(video,args.expected_frame_rate,args.frame_clock_proof,digest)
     duration_audit=duration_check(path,duration,args.expected_duration,args.duration_approval,digest)
+    packets = json.loads(subprocess.check_output([
+        'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_packets',
+        '-show_entries', 'packet=pts', '-of', 'json', str(path)],
+        **({'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {})))['packets']
+    packet_audit = packet_clock_check(video, packets, args.expected_frame_rate)
     assert audio['codec_name'] == 'pcm_s24le', 'Expected PCM24 mixed audio'
     assert int(audio['sample_rate']) >= 48000 and audio['channels'] == 2, 'Wrong audio format'
     samples = [0, duration / 2, max(0, duration - 4)]
@@ -118,6 +139,7 @@ def main():
               'state': 'TECHNICALLY_VALIDATED', 'path': str(path), 'bytes': after.st_size,
               'sha256': digest, 'duration_seconds': duration, 'duration_audit':duration_audit,
               'frame_rate_audit':frame_audit,
+              'packet_clock_audit':packet_audit,
               'video': video, 'audio': audio,
               'decode_sample_seconds': samples,
               'audio_max_volume_db': float(peak[1]) if peak else None,
