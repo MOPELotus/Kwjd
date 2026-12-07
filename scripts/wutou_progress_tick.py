@@ -40,7 +40,8 @@ def observe(root,episodes):
     trial=Path(task['fullchain_trial']) if task.get('fullchain_trial') else None
     if trial and trial.is_absolute() and trial.resolve().is_relative_to(post/'reports'):
         result=read(trial/'result.json')
-        if (result.get('technical_checked') is True and not read(post/'backend/native-enabled.json')
+        if (result.get('technical_checked') is True and task.get('fullchain_visual_review_complete') is not True
+                and not read(post/'backend/native-enabled.json')
                 and not rows[episodes[0]]['job']):
             events.append(dict(kind='FULLCHAIN_SAMPLE_REQUIRES_ACTUAL_VISUAL_REVIEW',episode=episodes[0],identity=result.get('sha256')))
     if (task.get('driver_rebuild_complete') is not True

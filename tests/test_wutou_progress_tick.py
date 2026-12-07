@@ -21,4 +21,10 @@ class IndependentProgressTests(unittest.TestCase):
   self.put('post/handoffs/S03E20.cloud-final.json',dict(server_quality_checked=True,sha256='b'*64))
   self.put('output/ass/S03E21.ass.ready.json',{});self.put('post/handoffs/S03E21.master-received.json',dict(transfer_verified=True))
   self.assertNotIn('FOLLOWING_EPISODE_REQUIRES_SERIAL_SUBMISSION',[e['kind']for e in observe(self.root,['S03E20','S03E21'])['events']])
+ def test_already_viewed_sample_does_not_queue_again_during_activation(self):
+  trial=self.root/'post/reports/calibration/actual';trial.mkdir(parents=True)
+  (trial/'result.json').write_text(json.dumps(dict(technical_checked=True,sha256='a'*64)))
+  self.put('.kwjd/wutou-post-task.json',dict(fullchain_trial=str(trial),fullchain_visual_review_complete=True))
+  self.assertEqual(observe(self.root,['S03E20','S03E21'])['events'],[])
+
 if __name__=='__main__':unittest.main()
