@@ -47,7 +47,7 @@ def main():
     video_filter = ("drawtext=fontfile=label-font.ttf:textfile=label.txt:"
                     "expansion=none:fontsize=46:fontcolor=white:borderw=2:"
                     "bordercolor=black@0.8:box=1:boxcolor=black@0.45:boxborderw=14:"
-                    "x=(w-text_w)/2:y=145,format=p010le")
+                    "x=(w-text_w)/2:y=40,format=p010le")
     trim = ["-ss", str(args.start), "-i", str(source), "-t", str(duration)]
     command = ["ffmpeg", "-hide_banner", "-v", "warning", "-xerror", "-nostdin",
                "-threads", "3", *trim, "-map", "0:v:0", "-map", "0:a:0",
