@@ -48,3 +48,7 @@ native25母版收据及封存源字幕，按收据真实时长限制取样；输
 整数PTS零起点连续CFR核验，发现gap保留partial并拒绝发布。修复须保留原件/旧SHA，
 用实际重排组边界无损收尾后核对连续PTS、解码和保留压缩包/PCM身份，再冻结新SHA；
 不补帧、挪帧、重编码或冒用旧样式/时钟批准。
+
+`scripts/verify_lossless_master_prefix.py` 是只读派生核验器：独立核验候选完整CFR，
+逐个比较保留视频包的压缩SHA/PTS/DTS/duration/flags，并将候选全部24bit混音PCM
+与原母版等长样本前缀逐字节散列比较。它不发布媒体、不批准质量、不伪造网络上传收据。
