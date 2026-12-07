@@ -1,0 +1,174 @@
+{
+  "schema_version": 2,
+  "season": "S03",
+  "season_profile": "config/seasons/S03.json",
+  "ssh_alias": "TodayEatUbuntu-7K62",
+  "target": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 60,
+    "codec": "hevc",
+    "container": "mkv",
+    "subtitle": "ass_burn_in_last"
+  },
+  "audio": {
+    "preset": "bilibili_hires",
+    "codec": "flac",
+    "container": "mkv",
+    "minimum_sample_rate": 48000,
+    "minimum_bits_per_sample": 24,
+    "preserve_native_rate_if_at_least": 96000,
+    "minimum_channels": 1
+  },
+  "minimum_free_gib": 5,
+  "keep_enhanced": false,
+  "subtitle_style": {
+    "family": "MiSans Subtitle",
+    "source_family": "MiSans VF",
+    "named_weight": "Demibold",
+    "variation_weight": 450,
+    "size": 84,
+    "outline": 3.5,
+    "shadow": 1,
+    "margin_v": 54,
+    "position_status": "requires_actual_wutou_master_preview",
+    "font_size_status": "approved_84",
+    "approval_required_before_burn": true,
+    "approved": false
+  },
+  "picture_pipeline": {
+    "policy": "native_resolution_light_gfpgan_rife",
+    "light_filter": "clarity",
+    "face_model": "GFPGAN1.4",
+    "stage_order": [
+      "native_resolution_light_filter",
+      "gfpgan_faces",
+      "rife_to_60fps",
+      "approved_ass",
+      "final_nvenc_and_lossless_mix"
+    ],
+    "neural_full_frame_upscale": false,
+    "production_integration_status": "awaiting_actual_wutou_master_fullchain_acceptance",
+    "existing_60fps_final_rework": {
+      "preserve_all_frames": true,
+      "repeat_rife": false,
+      "repeat_ass": false,
+      "retain_unique_input_until_new_full_validation": true
+    },
+    "fused_style_approval_before_inference": true,
+    "video_encodes": 1,
+    "production_rife_backend": "cuda_trt",
+    "cleanup_recovery": "rebuild_same_locked_workflow"
+  },
+  "production_workflow": "config/workflows/native-face-v1.json",
+  "delivery": {
+    "filename_pattern": "第{story_part_chinese}回 {chapter_title}.mkv",
+    "numbering": "story_relative_not_season_episode",
+    "internal_ids_unchanged": true,
+    "receipt_requires_sha256_media_and_quality_checks": true
+  },
+  "subtitle_review": {
+    "policy": "focused-v1",
+    "decision_date": "2026-11-26",
+    "authorization": "User accepts occasional minor omissions rather than high quota cost of repeated exhaustive visual audits",
+    "required": [
+      "per_cue_source_pixel_review",
+      "one_pass_timing_review",
+      "targeted_anomaly_and_changed_content_recheck",
+      "resolve_known_text_uncertainties",
+      "sha_bound_seal_and_ass"
+    ],
+    "disabled_routine_audits": [
+      "whole_episode_gap_allframes",
+      "whole_episode_short_allframes",
+      "whole_episode_fullframe_sampling",
+      "independent_all_boundary_second_pass",
+      "unchanged_text_second_pass"
+    ],
+    "known_issue_checks": "Use extra native frames or bounded audio assistance only for a concrete uncertainty, suspected omission, abnormal timestamp or changed split; no mandatory frame-perfect neighbor sweep for ordinary unchanged cues",
+    "preserve_completed_seals": true,
+    "focused_middle_batch_storage": {
+      "maximum_frames_per_batch": 48,
+      "additional_allowance_gib": 0.5,
+      "minimum_filesystem_free_gib": 5,
+      "scope": "Single middle1920x220 crops plus contact pages and logs only; bounded raw frame payload at48frames about61MB",
+      "full_scan_allowance_gib_unchanged": 2,
+      "asr_allowance_gib_unchanged": 3
+    }
+  },
+  "project_id": "kwjd-wutou-s03",
+  "story": "无头案",
+  "isolated_data_root": true,
+  "worker_unit": "kwjd-fixed-wutou-s03",
+  "bootstrap_episodes": [
+    20,
+    21
+  ],
+  "managed_post_episodes": [
+    "S03E20",
+    "S03E21"
+  ],
+  "note": "Independent Wutou two-chapter native25 fixed workflow. Profile scope is not media/style/clock/GPU acceptance; preserve all actual input and QC gates.",
+  "master_export": {
+    "container": "mov",
+    "video_codec": "hevc",
+    "profile": "main10",
+    "encoder": "nvidia",
+    "bitrate_kbps": 25000,
+    "fps_policy": "native",
+    "current_native_fps": 25,
+    "audio_codec": "pcm_s24le",
+    "sample_rate": 48000,
+    "channels": 2,
+    "audio_normalization": false,
+    "huge_intermediate_default": false,
+    "same_name_new_content_requires_new_hash": true,
+    "accepted_master_fps": [
+      25
+    ],
+    "fps_exception_requires_hash_bound_clock_proof": true
+  },
+  "workflow_policy": {
+    "residual_hardsubs": "accepted",
+    "human_ai_sample_gate": false,
+    "technical_backend_validation_required": true,
+    "enhance_before_style_ready": true,
+    "style_approval_required_before_burn": true,
+    "accepted_mix_peaks_are_nonblocking": true,
+    "max_active_episodes": 1,
+    "sync_each_development_step": true,
+    "max_active_episodes_scope": "cloud_worker_only",
+    "cloud_post_fully_managed": true,
+    "windows_may_prepare_next_after_verified_upload_cleanup": true,
+    "enhance_before_style_ready_scope": "legacy_style_independent_backends_only"
+  },
+  "lifecycle": {
+    "cleanup_after_windows_receipt": "server_final_and_remaining_artifacts_only",
+    "next_episode_requires_previous_cleanup": false,
+    "cleanup_only_registered_generated_artifacts": true,
+    "preserve": [
+      "original_sources",
+      "davinci_projects",
+      "final_deliverables",
+      "sealed_srts",
+      "human_review_evidence",
+      "templates_fonts",
+      "reusable_source",
+      "active_environments"
+    ],
+    "stagewise_cleanup": true,
+    "delete_local_master_after_verified_upload": true,
+    "resolve_cache_cleanup": "CacheClip_contents_only_after_verified_upload_and_unchanged_snapshot",
+    "release_cloud_master_after_verified_lossless_audio_handoff": false,
+    "release_reviewed_cloud_master_before_windows_receipt": true,
+    "retain_server_final_until_windows_receipt": true
+  },
+  "cloud_supervision": {
+    "progress_interval_seconds": 3600,
+    "model_pause_below_remaining_percent": 5,
+    "continue_media_processes_when_model_paused": true,
+    "automatic_reset_cards": false,
+    "paid_credit_fallback": false,
+    "prefer_scheduled_checks": true
+  }
+}

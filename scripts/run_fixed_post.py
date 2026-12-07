@@ -109,11 +109,14 @@ def archive_retired_artifact_registry(root,episode):
 
 def select_project(repo,episode):
     candidates=[repo/'config/project.json',*(repo/'config/projects').glob('*.json')]
-    matches=[p for p in candidates if load(p).get('season')==episode[:3]]
-    if len(matches)!=1:raise ValueError('Exactly one explicit season production profile is required')
-    project=load(matches[0])
-    if episode not in project.get('managed_post_episodes',[episode] if episode[:3]=='S01' else []):
-        raise ValueError('Episode has not been admitted to this managed production scope')
+    matches=[]
+    for path in candidates:
+        project=load(path)
+        if (project.get('season')==episode[:3] and episode in project.get(
+                'managed_post_episodes',[episode] if episode[:3]=='S01' else [])):
+            matches.append(path)
+    if not matches:raise ValueError('Episode has not been admitted to a production profile')
+    if len(matches)!=1:raise ValueError('Exactly one explicit episode production profile is required')
     return matches[0]
 
 
@@ -195,9 +198,11 @@ def serial_gate(root,episode):
         prior=load(path)
         if path.stem!=episode and prior.get('state')!='READY' and not retired_job(root,path.stem,prior):
             raise WaitInput('Another cloud episode still owns the serial slot: '+path.stem)
-    number=int(episode[4:])
-    if number>2:
-        previous=f'S03E{number-1:02d}'
+    project=load(select_project(Path(__file__).resolve().parents[1],episode))
+    order=project['managed_post_episodes']
+    index=order.index(episode)
+    if index:
+        previous=order[index-1]
         path=root/'post/jobs'/(previous+'.json')
         if not path.exists() or load(path).get('state')!='READY':
             raise WaitInput('Previous chapter media must finish first')
@@ -238,7 +243,10 @@ def submit(root,master,ass,check_only):
     repo=Path(__file__).resolve().parents[1]
     match=re.fullmatch(r'(S\d{2}E\d{2,3})\.clean-master\.mov',master.name)
     if not match:raise ValueError('Canonical received master name required')
-    project=select_project(repo,match[1]);os.environ['KWJD_PROJECT']=str(project)
+    project=select_project(repo,match[1])
+    from production_scope import validate_root
+    validate_root(root,project)
+    os.environ['KWJD_PROJECT']=str(project)
     ep,digest,subtitle=inputs(root,master,ass)
     timing=ensure_timing(root,ep,digest,subtitle['srt_sha256'])
     serial_gate(root,ep)
@@ -246,8 +254,6 @@ def submit(root,master,ass,check_only):
     clean_report=root/'post/reports/fixed-clean-recovery.json'
     if clean_report.exists() and load(clean_report).get('state','').startswith('RUNNING_'):
         raise WaitInput('First clean-deployment self-test still running; wait before sharing its GPUs')
-    if root.resolve()!=(Path.home()/'qingqingwu').resolve():
-        raise ValueError('The existing Worker requires its configured ~/qingqingwu data root')
     # Recovery is idempotent: exact packages/weights and the same recipe, never
     # a backend or tuning decision. Worker still requires actual admission.
     subprocess.run([sys.executable,str(repo/'scripts/bootstrap_face_runtime.py'),'--post',str(root/'post')],check=True)
@@ -266,7 +272,7 @@ def submit(root,master,ass,check_only):
     style=freeze_style(root,ep,subtitle)
     archive_retired_pending_report(root,ep)
     archive_retired_artifact_registry(root,ep)
-    unit='kwjd-fixed-s03e02' if ep.startswith('S03') else 'kwjd-fixed-'+ep.lower()
+    unit=load(project).get('worker_unit') or ('kwjd-fixed-s03e02' if ep.startswith('S03') else 'kwjd-fixed-'+ep.lower())
     retire_idle_worker(root,ep,unit)
     job_path=root/'post/jobs'/(ep+'.json')
     identity=dict(schema_version=1,episode=ep,master=f'incoming/{ep}.clean-master.mov',
@@ -291,7 +297,7 @@ def submit(root,master,ass,check_only):
     active=subprocess.run(['systemctl','--user','is-active','--quiet',unit+'.service']).returncode==0
     if not active:
         subprocess.run(['systemd-run','--user','--collect','--unit',unit,
-            '--property=WorkingDirectory='+str(repo),'--setenv=KWJD_PROJECT='+str(project),
+            '--property=WorkingDirectory='+str(repo),'--setenv=KWJD_PROJECT='+str(project),'--setenv=KWJD_DATA_ROOT='+str(root.resolve()),
             str(python),str(repo/'scripts/server_worker.py'),'--loop','--episode',ep,'--stage','all'],check=True)
     return dict(state='WORKER_UNIT_REUSED' if active else 'WORKER_UNIT_SUBMITTED',episode=ep,
                 unit=unit+'.service',job=str(job_path),production_finished=False)

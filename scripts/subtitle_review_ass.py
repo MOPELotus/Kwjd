@@ -98,7 +98,7 @@ def ensure_ass(root,episode):
                  time_base="trimmed_program_source_pts_unshifted",master_offset_applied=False,
                  ready_for_master_burn=False,generated_at=time.time(),
                  rounding="ASS centisecond rounding; source SRT remains millisecond exact",
-                 visual_preview_scope="Shared style proof on its actual S03E02 master, not every final composite",
+                 visual_preview_scope="Shared style proof on its hash-bound actual preview master, not every final composite",
                  production_note="Postproduction must bind this episode's actual master/time mapping before burn")
     target=ass.with_suffix(".ass.ready.json")
     temp=target.with_suffix(".json.tmp")
@@ -113,8 +113,8 @@ def main():
     p.add_argument("--root",type=Path,required=True)
     p.add_argument("--episode",required=True)
     a=p.parse_args()
-    if not re.fullmatch(r"S03E(?:0[2-9]|1[0-4])",a.episode):
-        p.error("Expected S03E02..S03E14")
+    from subtitle_review_scope import require_episode
+    require_episode(a.root,a.episode)
     print(ensure_ass(a.root.resolve(),a.episode))
 
 if __name__=="__main__":main()

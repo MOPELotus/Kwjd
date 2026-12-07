@@ -21,7 +21,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from kwjd import read_srt, PROJECT, EPISODE_RE
+from kwjd import read_srt, PROJECT, PROJECT_PATH, EPISODE_RE
+from production_scope import worker_root
 from enhance_stage import ensure_enhanced, WaitDisk, WaitGPU, check_space, sha256
 from master_policy import reject_retired
 from font_preflight import preflight as font_preflight
@@ -30,7 +31,7 @@ from subtitle_timing import read_mapping,apply_offset
 from linux_stage_handoff import (preserve_source, validate_bundle, release_master_copy,
                                  release_enhancement_inputs, decoded_pcm_hash, decoded_video_frames)
 
-ROOT = Path.home() / "qingqingwu"
+ROOT = worker_root(PROJECT_PATH)
 POST = ROOT / "post"
 BACKEND = POST / "backend" / "enhance.sh"
 STAGE = "all"

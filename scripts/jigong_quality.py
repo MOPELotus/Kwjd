@@ -29,10 +29,14 @@ def valid_reviewer(reviewer, episode):
 
 
 def master_identity(root,episode):
+    from production_scope import bound_project
+    bound=bound_project(root)
+    if bound is not None and episode not in bound[1]['managed_post_episodes']:
+        raise ValueError('Episode is outside this independent production task')
     restart_path=Path(root)/'.kwjd/jigong-native25-restart.json'
     restarting=restart_path.is_file() and load(restart_path).get('active') is True
-    if episode==EPISODE and not restarting:return MASTER
-    if not re.fullmatch(r'S03E(?:0[2-9]|1[0-4])',episode):
+    if bound is None and episode==EPISODE and not restarting:return MASTER
+    if bound is None and not re.fullmatch(r'S03E(?:0[2-9]|1[0-4])',episode):
         raise ValueError('Episode is outside the managed Jigong task')
     receipt=load(Path(root)/'post/handoffs'/f'{episode}.master-received.json')
     digest=receipt.get('sha256','')
@@ -40,6 +44,8 @@ def master_identity(root,episode):
         or not re.fullmatch(r'[0-9a-f]{64}',digest)
         or type(receipt.get('bytes')) is not int or receipt['bytes']<=0):
         raise ValueError('Actual episode master receipt required')
+    if bound is not None and receipt.get('master_frame_rate')!='25/1':
+        raise ValueError('Independent native25 quality requires its actual receiving receipt')
     if restarting:
         from jigong_master_restart import enforce
         enforce(episode,digest,receipt.get('master_frame_rate'))
