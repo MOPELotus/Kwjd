@@ -11,10 +11,13 @@ import bootstrap_face_runtime as m
 
 
 class RuntimeBudgetTests(unittest.TestCase):
-    def run_case(self, *, env=True, weight=True, free_gib=6, packages_match=True):
+    def run_case(self, *, env=True, weight=True, free_gib=6, packages_match=True, shared=False):
         with tempfile.TemporaryDirectory() as directory:
             post=Path(directory)
-            if env:(post/'face-venv/bin').mkdir(parents=True)
+            if shared:
+                (post/'shared/bin').mkdir(parents=True)
+                (post/'face-venv').symlink_to(post/'shared',target_is_directory=True)
+            elif env:(post/'face-venv/bin').mkdir(parents=True)
             weights=post/'tools/face-candidates/weights';weights.mkdir(parents=True)
             if weight:(weights/'model.pth').write_bytes(b'pinned')
             expected={'torch':'pinned'}
@@ -47,3 +50,10 @@ class RuntimeBudgetTests(unittest.TestCase):
     def test_five_gib_floor_is_preserved_for_existing_installation(self):
         with self.assertRaisesRegex(RuntimeError,'reserve'):
             self.run_case(free_gib=5)
+
+    def test_changed_shared_environment_is_never_reinstalled(self):
+        with self.assertRaisesRegex(RuntimeError,'without installing'):
+            self.run_case(packages_match=False,shared=True,free_gib=100)
+
+    def test_matching_shared_environment_is_verified_and_reused(self):
+        self.run_case(shared=True)

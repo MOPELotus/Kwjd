@@ -51,6 +51,8 @@ def main():
                   'print(json.dumps({name:actual.get(name) for name in names}))')
     actual=json.loads(subprocess.check_output([str(python),'-c',inspect_code,json.dumps(list(expected))],text=True))
     if actual!=expected:
+        if env.is_symlink():
+            raise RuntimeError('Shared pinned runtime differs; retain it without installing into the shared environment')
         if shutil.disk_usage(post).free<35*1024**3:
             raise RuntimeError('Insufficient fixed-runtime reinstall headroom; no alternate stack')
         tools=[name+'=='+expected[name] for name in ['setuptools','wheel','cython']]

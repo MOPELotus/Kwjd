@@ -20,7 +20,7 @@ SOURCES=['enhance_backend.py','enhance_stage.py','segmented_backend.py','concat_
     'linux_stage_handoff.py','cuda_trt.py','cuda_rife.py','frame_clock.py','native_face_pipeline.py','native_face_recipe.py',
     'native_frame_queue.py','native_resource_gate.py',
     'native_face_job.py','benchmark_native_face.py','face_frame_processor.py','fixed_workflow.py',
-    'render_face_samples.py','server_worker.py','subtitle_timing.py','font_preflight.py','prepare_native_face_backend.py','storage_policy.py','stage_storage.py','jigong_master_restart.py']
+    'render_face_samples.py','server_worker.py','production_scope.py','subtitle_timing.py','font_preflight.py','prepare_native_face_backend.py','storage_policy.py','stage_storage.py','jigong_master_restart.py']
 
 
 # Scheduling is independent of the frozen picture/audio recipe. Keep explicit

@@ -62,8 +62,7 @@ def render(root,srt,area,times,episode=None):
             if any(c in str(path) for c in "'\\:[],;"):raise ValueError('Unsafe FFmpeg filter path')
         vf=(f'setpts=PTS+{point}/TB,ass=filename={ass}:fontsdir={fonts},'
             'setpts=PTS-STARTPTS,format=p010le')
-        command=['ffmpeg','-nostdin','-hide_banner','-v','debug','-n','-hwaccel','cuda',
-            '-hwaccel_device','1','-ss',str(point),'-i',str(master),'-an','-vf',vf,
+        command=['ffmpeg','-nostdin','-hide_banner','-v','debug','-n','-ss',str(point),'-i',str(master),'-an','-vf',vf,
             '-frames:v','3','-c:v','hevc_nvenc','-gpu','1','-profile:v','main10',
             '-preset','p6','-cq','16',str(clip)]
         log=area/f'preview-{i:02d}.render.log'
