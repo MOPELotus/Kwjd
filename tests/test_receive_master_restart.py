@@ -41,3 +41,19 @@ class ReceiveRestartTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+class ReceivePacketClockTests(unittest.TestCase):
+    def test_tail_gap_blocks_publication_even_when_nominal_fps_and_samples_look_normal(self):
+        import json,hashlib
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);incoming=root/'post/incoming';incoming.mkdir(parents=True)
+            partial=incoming/'S03E20.clean-master.mov.uploading';partial.write_bytes(b'synthetic metadata/clock ordering fixture')
+            digest=hashlib.sha256(partial.read_bytes()).hexdigest()
+            probe={'streams':[dict(codec_type='video',codec_name='hevc',profile='Main 10',pix_fmt='yuv420p10le',width=1920,height=1080,r_frame_rate='25/1',avg_frame_rate='25/1'),dict(codec_type='audio',codec_name='pcm_s24le',sample_rate='48000',channels=2)],'format':{'duration':'60'}}
+            args=['receive','--root',str(root),'--episode','S03E20','--sha256',digest,'--bytes',str(partial.stat().st_size),'--expected-duration','60','--finalize']
+            with patch.object(sys,'argv',args),patch('receive_master_handoff.subprocess.check_output',return_value=json.dumps(probe)),patch('frame_clock.verify',side_effect=ValueError('tail packet gap')),patch('receive_master_handoff.subprocess.run') as decode:
+                with self.assertRaisesRegex(ValueError,'tail packet gap'):main()
+                decode.assert_not_called()
+            self.assertTrue(partial.is_file())
+            self.assertFalse((incoming/'S03E20.clean-master.mov').exists())
+            self.assertFalse((root/'post/handoffs/S03E20.master-received.json').exists())

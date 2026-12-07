@@ -73,6 +73,10 @@ def main():
             or audio['codec_name']!='pcm_s24le' or int(audio['sample_rate'])<48000 or audio['channels']!=2
             or abs(float(info['format']['duration'])-args.expected_duration)>.5):
         raise ValueError('Remote master media policy mismatch')
+    from frame_clock import verify as verify_frame_clock
+    clock=verify_frame_clock(candidate,args.expected_frame_rate)
+    if clock['master_sha256']!=digest:
+        raise ValueError('Master changed during full packet-clock verification')
     for seek in (0,args.expected_duration/2,max(0,args.expected_duration-4)):
         subprocess.run(['ffmpeg','-v','error','-xerror','-nostdin','-ss',str(seek),'-i',str(candidate),
                         '-t','3','-map','0:v:0','-map','0:a:0','-f','null','-'],check=True)
@@ -81,7 +85,8 @@ def main():
     receipt={'episode':args.episode,'path':str(target),'sha256':digest,'bytes':args.bytes,
              'duration_seconds':float(info['format']['duration']),'transfer_verified':True,
              'master_frame_rate':args.expected_frame_rate,
-             'remote_sampled_decode_verified':True,'state':'MASTER_RECEIVED_WAIT_POST_REBUILD_AND_REVIEW',
+             'remote_sampled_decode_verified':True,'remote_packet_clock_verified':True,
+             'input_packets':clock['input_packets'],'state':'MASTER_RECEIVED_WAIT_POST_REBUILD_AND_REVIEW',
              'received_at':time.time(),'local_master_deleted':False,'backend_started':False,
              'subtitle_reviewed':False,'style_approved_for_this_master':False}
     output=handoffs/(args.episode+'.master-received.json')
