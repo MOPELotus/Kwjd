@@ -109,7 +109,7 @@ def finish_delivery(root, config, ep, receipt):
     publish_receipt(config, ep, receipt)
     upload = load(root / '.kwjd/uploads' / f'{ep}.json')
     master = Path(upload['local_path'])
-    if master.exists():
+    if master.exists() and not config.get('preserve_local_masters', False):
         if sha256(master) != receipt['master_sha256']:
             raise ValueError('Changed local master retained')
         register_artifact(root, ep, 'windows', master.relative_to(root).as_posix())
