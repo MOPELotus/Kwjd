@@ -36,7 +36,12 @@ def observe(root,episodes):
             if (manifest.get('server_quality_checked') is not True or manifest.get('sha256')!=report['sha256']):
                 events.append(dict(kind='FINAL_READY_REQUIRES_ACTUAL_QC_AND_PUBLICATION',episode=ep,identity=report['sha256']))
             elif receipt and not read(root/'.kwjd/cleanup'/(ep+'.linux.json')):
-                events.append(dict(kind='WINDOWS_RECEIPT_REQUIRES_ACTUAL_VERIFICATION',episode=ep,identity=receipt))
+                # Receiver retries may refresh timestamps without changing the
+                # delivered identity. Wake the model only for material changes.
+                identity={key:receipt.get(key) for key in (
+                    'master_sha256','sha256','bytes','received','technical_checked',
+                    'quality_checked','quality_evidence_sha256','local_path')}
+                events.append(dict(kind='WINDOWS_RECEIPT_REQUIRES_ACTUAL_VERIFICATION',episode=ep,identity=identity))
     trial=Path(task['fullchain_trial']) if task.get('fullchain_trial') else None
     if trial and trial.is_absolute() and trial.resolve().is_relative_to(post/'reports'):
         result=read(trial/'result.json')
