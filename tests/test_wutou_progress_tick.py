@@ -26,5 +26,15 @@ class IndependentProgressTests(unittest.TestCase):
   (trial/'result.json').write_text(json.dumps(dict(technical_checked=True,sha256='a'*64)))
   self.put('.kwjd/wutou-post-task.json',dict(fullchain_trial=str(trial),fullchain_visual_review_complete=True))
   self.assertEqual(observe(self.root,['S03E20','S03E21'])['events'],[])
+ def test_finished_repair_requests_actual_review_without_approving_it(self):
+  path=self.root/'post/reports/repair/status.json'
+  self.put('.kwjd/wutou-post-task.json',dict(e21_repair_status=str(path)))
+  self.put('post/reports/repair/status.json',dict(
+   state='CANDIDATE_TECHNICALLY_VERIFIED_REQUIRES_ACTUAL_ROOT_VISUAL_QC',sha256='a'*64))
+  d=observe(self.root,['S03E20','S03E21'])
+  self.assertEqual(d['events'][0]['kind'],'REPAIRED_CANDIDATE_REQUIRES_ACTUAL_QC_AND_PUBLICATION')
+  self.assertFalse(d['episodes']['S03E21']['quality_record_present'])
+  self.put('post/handoffs/S03E21.cloud-final.json',dict(sha256='a'*64))
+  self.assertEqual(observe(self.root,['S03E20','S03E21'])['events'],[])
 
 if __name__=='__main__':unittest.main()

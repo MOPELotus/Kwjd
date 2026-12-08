@@ -42,6 +42,19 @@ def observe(root,episodes):
                     'master_sha256','sha256','bytes','received','technical_checked',
                     'quality_checked','quality_evidence_sha256','local_path')}
                 events.append(dict(kind='WINDOWS_RECEIPT_REQUIRES_ACTUAL_VERIFICATION',episode=ep,identity=identity))
+    repair_path=Path(task['e21_repair_status']) if task.get('e21_repair_status') else None
+    if (repair_path and repair_path.is_absolute()
+            and repair_path.resolve().is_relative_to((post/'reports').resolve())):
+        repair=read(repair_path)
+        state=repair.get('state')
+        if state=='NEEDS_ROOT_REPAIR':
+            events.append(dict(kind='BOUNDED_REPAIR_NEEDS_ROOT_ATTENTION',episode='S03E21',
+                identity={k:repair.get(k) for k in ('state','error','at')}))
+        elif (state=='CANDIDATE_TECHNICALLY_VERIFIED_REQUIRES_ACTUAL_ROOT_VISUAL_QC'
+                and re.fullmatch('[a-f0-9]{64}',repair.get('sha256')or'')
+                and rows.get('S03E21',{}).get('publication',{}).get('sha256')!=repair['sha256']):
+            events.append(dict(kind='REPAIRED_CANDIDATE_REQUIRES_ACTUAL_QC_AND_PUBLICATION',
+                episode='S03E21',identity=repair['sha256']))
     trial=Path(task['fullchain_trial']) if task.get('fullchain_trial') else None
     if trial and trial.is_absolute() and trial.resolve().is_relative_to(post/'reports'):
         result=read(trial/'result.json')
